@@ -1,11 +1,51 @@
 ﻿@page "/"
 @inject PiWinImage.Linux.PrerequisiteReport Report
+@inject PiWinImage.Linux.CardInspection Inspection
 
 <PageTitle>PiWinImage</PageTitle>
 
 <h1>PiWinImage</h1>
 <p>Connected to <strong>@Report.OperatingSystem</strong>.</p>
-<p>This prototype only checks prerequisites. It does not install software or access disks.</p>
+<p>Card information is a snapshot from the last inspection. Inspect again after changing a card.</p>
+
+<h2>Card information</h2>
+@if (Inspection.Snapshot is not { } snapshot)
+{
+    <p>No card information yet. Use <strong>Inspect card</strong> in the Windows host.</p>
+}
+else
+{
+    <p>Inspected at @snapshot.InspectedAt.ToString("g"). The reader was detached after inspection.</p>
+    @foreach (var device in snapshot.Devices)
+    {
+        <h3>@(string.IsNullOrWhiteSpace(device.Model) ? device.Name : device.Model.Trim()) (@device.Name)</h3>
+        @if (device.Size == 0)
+        {
+            <p>No card detected in this slot.</p>
+        }
+        else
+        {
+            <p>Capacity: @FormatSize(device.Size); partition table: @(device.PtType ?? "Unknown")</p>
+            @if (device.Children is { Count: > 0 })
+            {
+                <table>
+                    <thead><tr><th>Partition</th><th>Size</th><th>Filesystem</th><th>Label</th><th>UUID</th></tr></thead>
+                    <tbody>
+                    @foreach (var partition in device.Children)
+                    {
+                        <tr><td>@partition.Name</td><td>@FormatSize(partition.Size)</td><td>@(partition.FsType ?? "Unknown")</td><td>@(partition.Label ?? "-")</td><td>@(partition.Uuid ?? "-")</td></tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <p>No partitions reported. Filesystem: @(device.FsType ?? "Unknown").</p>
+            }
+        }
+    }
+    <p>Filesystem metadata may be unavailable if the Linux user lacks permission to read the device.</p>
+}
 
 <h2>Linux prerequisites</h2>
 <ul>
@@ -15,3 +55,7 @@
     }
 </ul>
 <p>Refresh the page to recheck after installing tools.</p>
+
+@code {
+    private static string FormatSize(long size) => $"{size / 1073741824.0:0.##} GiB ({size:N0} bytes)";
+}

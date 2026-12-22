@@ -1,9 +1,8 @@
 # PiWinImage
 
 A prototype Windows host and Linux UI for a Raspberry Pi SD-card imaging app.
-This is **not yet an imaging tool**: it only lists WSL 2 instances and checks
-Linux prerequisites. It does not install packages, attach USB devices, or read
-or write SD cards.
+This is **not yet an imaging tool**: it can inspect card metadata, but cannot
+back up or restore cards. It does not install packages.
 
 ## Run the prototype
 
@@ -33,12 +32,27 @@ one of its mounted cards. It saves the reader's Bus ID and VID/PID in
 `%LOCALAPPDATA%\PiWinImage\settings.json`. **Bind** checks that the
 device still matches the saved VID/PID and that none of its volumes are mounted
 in Windows before requesting administrator approval to bind it with usbipd.
-**Unbind** removes that binding. Binding does not yet attach
+**Unbind** removes that binding. Binding alone does not attach
 the reader to WSL. The button changes with the reader's current state; use
 the reader's **Refresh** button after changes made in another application.
 Binding actions are unavailable if the state cannot be verified or the reader
 is attached. Identify another reader after restoring Windows access to the
 configured reader.
+
+With the reader force-bound and the Linux service connected, **Inspect card**
+temporarily attaches the reader, reads its disk and partition metadata using
+`lsblk`, and detaches it. Results include all detected reader slots and are a
+snapshot; inspect again after changing a card. Filesystem details may be
+unknown if the Linux user lacks device read permission. The app does not mount
+the cards or write to them, but WSL and other software may access an attached
+device. A WSL attachment is visible across WSL 2 instances.
+
+The app refuses to inspect an already-attached reader. If an inspection fails
+after attaching, or a mounted filesystem is detected, the reader may be left
+attached for safety. **Detach** is a recovery action for an attached reader and
+requires confirmation: it can interrupt other processes and cause data loss.
+There is no OS-enforced exclusive ownership, so external attachment changes or
+I/O can still race with inspection or detachment.
 
 USB reader discovery and binding require usbipd-win to be installed. Binding
 is a system-level operation; the app asks for administrator approval only when

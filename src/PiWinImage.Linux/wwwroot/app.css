@@ -2,6 +2,9 @@ h1:focus {
     outline: none;
 }
 
+table { border-collapse: collapse; }
+th, td { padding: .3rem .8rem .3rem 0; text-align: left; }
+
 .valid.modified:not([type=checkbox]) {
     outline: 1px solid #26b050;
 }

@@ -1,5 +1,9 @@
 # ToDo
 
 * Replace PS1 files with native C# implementation
+* Install dependencies into WSL
 * Are we verifying usbipd dependency is installed?
-* Before any operation, perform sanity check to make sure reader is still force bound (User could have changed using another app)
+* Before any operation, perform sanity check:
+  * Make sure reader is still force bound (User could have changed using another app)  
+    Is this reasonable to do for the linux side? Would require it to signal windows to make a usbipd check?
+  * Ensure only one card is in reader

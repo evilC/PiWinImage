@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Http;
+using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,6 +8,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace PiWinImage.Windows;
 
@@ -219,7 +221,7 @@ public sealed partial class MainWindow : Window
             readerBindingState = await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid, cancellationToken);
             readerStateMessage = readerBindingState switch
             {
-                ReaderBindingState.Attached => "Attached; detach before restoring Windows access.",
+                ReaderBindingState.Attached => "Reader is attached. Detach it before restoring Windows access or inspecting a card.",
                 ReaderBindingState.Missing => "Reader not found at this port.",
                 ReaderBindingState.DifferentDevice => "A different device is at this port; identify the reader again.",
                 ReaderBindingState.Unknown => "Unrecognized usbipd state.",
@@ -284,6 +286,131 @@ public sealed partial class MainWindow : Window
             if (succeeded) SetReaderOperationMessage(null);
             SetBusy(false);
         }
+    }
+
+    private async void DetachReader_Click(object sender, RoutedEventArgs e)
+    {
+        if (settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid) return;
+        SetBusy(true);
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = "Detach reader?",
+                Content = "The reader may be in use by another process or WSL instance. Detaching it may interrupt operations and cause data loss. Continue only if it is safe to detach.",
+                PrimaryButtonText = "Detach",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            SetReaderOperationMessage("Detaching reader...");
+            await usbDeviceService.DetachReaderAsync(busId, vidPid);
+            SetReaderOperationMessage(null);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
+        {
+            SetReaderOperationMessage($"Could not detach the reader: {ex.Message}");
+        }
+        finally
+        {
+            await RefreshReaderStateAsync();
+            SetBusy(false);
+        }
+    }
+
+    private async void InspectCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (connectedDistro is not string distro || token is null ||
+            settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid) return;
+
+        SetBusy(true);
+        var attachedByUs = false;
+        var safeToDetach = false;
+        var detached = false;
+        string? failure = null;
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+        client.DefaultRequestHeaders.Add("X-PiWinImage-Token", token);
+        var address = $"http://127.0.0.1:{port}";
+        try
+        {
+            CardStatusText.Text = "Preparing card inspection...";
+            await SendCardRequestAsync(client, HttpMethod.Post, $"{address}/api/card/clear");
+            Browser.CoreWebView2.Reload();
+            var baselineJson = await SendCardRequestAsync(client, HttpMethod.Get, $"{address}/api/usb-devices");
+            var baseline = JsonSerializer.Deserialize<string[]>(baselineJson) ?? throw new JsonException("Linux USB device list was empty.");
+            CardStatusText.Text = "Attaching reader to WSL...";
+            await usbDeviceService.AttachReaderAsync(busId, vidPid, distro);
+            attachedByUs = true;
+            if (await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.Attached)
+                throw new InvalidOperationException("The selected reader did not remain attached after usbipd reported success.");
+
+            CardStatusText.Text = "Reading card information...";
+            using var content = JsonContent.Create(new { vidPid, before = baseline });
+            var resultJson = await SendCardRequestAsync(client, HttpMethod.Post, $"{address}/api/card/inspect", content);
+            using var result = JsonDocument.Parse(resultJson);
+            if (result.RootElement.GetProperty("mounted").GetBoolean())
+                throw new InvalidOperationException("A card is mounted in WSL. It has been left attached to avoid interrupting its use.");
+            safeToDetach = true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or
+            JsonException or UnauthorizedAccessException or HttpRequestException or TaskCanceledException or KeyNotFoundException or COMException)
+        {
+            failure = ex.Message;
+        }
+        finally
+        {
+            if (attachedByUs && safeToDetach)
+            {
+                try
+                {
+                    CardStatusText.Text = "Detaching reader...";
+                    await usbDeviceService.DetachReaderAsync(busId, vidPid);
+                    detached = true;
+                }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
+                {
+                    failure = $"{failure} Could not detach reader: {ex.Message}".Trim();
+                }
+            }
+            if (attachedByUs && !detached)
+                failure = $"{failure} The reader may still be attached. Check its state and use Detach only when safe.".Trim();
+            if (detached && failure is null)
+            {
+                try
+                {
+                    await SendCardRequestAsync(client, HttpMethod.Post, $"{address}/api/card/publish");
+                    Browser.CoreWebView2.Reload();
+                    CardStatusText.Text = "Card information updated. Reader detached.";
+                }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or HttpRequestException or TaskCanceledException or COMException)
+                {
+                    failure = $"Reader detached, but the result could not be displayed: {ex.Message}";
+                }
+            }
+            if (failure is not null) CardStatusText.Text = $"Card inspection failed: {failure}";
+            await RefreshReaderStateAsync();
+            SetBusy(false);
+        }
+    }
+
+    private static async Task<string> SendCardRequestAsync(HttpClient client, HttpMethod method, string uri, HttpContent? content = null)
+    {
+        using var request = new HttpRequestMessage(method, uri) { Content = content };
+        using var response = await client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+            var details = body;
+            try
+            {
+                using var problem = JsonDocument.Parse(body);
+                if (problem.RootElement.TryGetProperty("detail", out var detail)) details = detail.GetString() ?? body;
+            }
+            catch (JsonException) { }
+            throw new InvalidOperationException($"Linux service returned {(int)response.StatusCode}: {details}");
+        }
+        return body;
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshDistrosAsync();
@@ -359,6 +486,7 @@ public sealed partial class MainWindow : Window
             var distro = connectedDistro;
             var stoppedCleanly = await StopServiceAsync();
             if (browserInitialized) Browser.CoreWebView2.Navigate("about:blank");
+            CardStatusText.Text = string.Empty;
             if (stoppedCleanly)
                 StatusText.Text = $"Disconnected from {distro ?? "the WSL instance"}.";
         }
@@ -435,7 +563,7 @@ public sealed partial class MainWindow : Window
             Browser.CoreWebView2.Navigate($"http://127.0.0.1:{port}/connect?token={token}");
             connectedDistro = distro;
             ConnectButton.Content = "Disconnect";
-            StatusText.Text = $"Connected to {distro}. This prototype is read-only.";
+            StatusText.Text = $"Connected to {distro}.";
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException or UnauthorizedAccessException or HttpRequestException or COMException)
         {
@@ -539,6 +667,10 @@ public sealed partial class MainWindow : Window
             (settings.ReaderBusId is null || settings.ReaderVidPid is null || readerBindingState != ReaderBindingState.Unknown));
         RefreshReaderButton.IsEnabled = !unavailable && settings.ReaderBusId is not null && settings.ReaderVidPid is not null;
         ReaderBindingButton.IsEnabled = !unavailable && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared or ReaderBindingState.ForceBound);
+        ReaderBindingButton.Visibility = readerBindingState == ReaderBindingState.Attached ? Visibility.Collapsed : Visibility.Visible;
+        DetachReaderButton.Visibility = readerBindingState == ReaderBindingState.Attached ? Visibility.Visible : Visibility.Collapsed;
+        DetachReaderButton.IsEnabled = !unavailable;
+        InspectCardButton.IsEnabled = !unavailable && connectedDistro is not null && readerBindingState == ReaderBindingState.ForceBound;
         ReaderBindingButton.Content = readerBindingState switch
         {
             ReaderBindingState.Shared or ReaderBindingState.ForceBound or ReaderBindingState.Attached => "Unbind",

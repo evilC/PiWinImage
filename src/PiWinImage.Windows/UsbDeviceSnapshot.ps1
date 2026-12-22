@@ -101,8 +101,28 @@ foreach ($disk in @(Get-CimInstance Win32_DiskDrive)) {
             $partitions = @(Get-Partition -DiskNumber $disk.Index -ErrorAction Stop)
         }
         catch {
-            $mappingErrors.Add("Could not inspect partitions on USB disk $($disk.Index): $($_.Exception.Message)")
-            continue
+            $partitionError = $_
+            $emptyReaderSlot = $false
+            if ($partitionError.CategoryInfo.Category -eq [System.Management.Automation.ErrorCategory]::ObjectNotFound) {
+                try {
+                    $currentDisk = @(Get-Disk -Number $disk.Index -ErrorAction Stop)
+                    $currentDrive = @(Get-CimInstance Win32_DiskDrive -Filter "Index = $([int]$disk.Index)" -ErrorAction Stop)
+                    $emptyReaderSlot = $currentDisk.Count -eq 1 -and $currentDrive.Count -eq 1 -and
+                        [string]$currentDisk[0].BusType -eq 'USB' -and
+                        @($currentDisk[0].OperationalStatus) -contains 'No Media' -and
+                        [int]$currentDisk[0].NumberOfPartitions -eq 0 -and
+                        [string]$currentDrive[0].PNPDeviceID -eq [string]$disk.PNPDeviceID
+                }
+                catch {
+                    $mappingErrors.Add("Could not verify USB disk $($disk.Index) after a partition lookup failed: $($_.Exception.Message)")
+                    continue
+                }
+            }
+            if (-not $emptyReaderSlot) {
+                $mappingErrors.Add("Could not inspect partitions on USB disk $($disk.Index): $($partitionError.Exception.Message)")
+                continue
+            }
+            $partitions = @()
         }
     }
     $diskVolumes = [System.Collections.Generic.List[object]]::new()

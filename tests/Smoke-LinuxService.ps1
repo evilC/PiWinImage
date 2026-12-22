@@ -24,6 +24,8 @@ $process = [Diagnostics.Process]::Start($info)
 $client = [Net.Http.HttpClient]::new()
 $client.Timeout = [TimeSpan]::FromSeconds(2)
 $port = 0
+$serviceOutput = $null
+$testPassed = $false
 
 try {
     $process.StandardInput.Write("PATH=/nonexistent exec `"`$PIWINIMAGE_LINUX_APP`"`n")
@@ -45,6 +47,7 @@ try {
         }
     }
 
+    $serviceOutput = $process.StandardOutput.ReadToEndAsync()
     $base = "http://127.0.0.1:$port"
     $response = $null
     for ($i = 0; $i -lt 100; $i++) {
@@ -70,6 +73,9 @@ try {
         $response = $browser.GetAsync("$base/connect?token=$token").GetAwaiter().GetResult()
         if ([int]$response.StatusCode -ne 200) { throw 'Browser token exchange failed.' }
         $response.Dispose()
+        $response = $browser.GetAsync("$base/api/usb-devices").GetAwaiter().GetResult()
+        if ([int]$response.StatusCode -ne 401) { throw 'Cookie-only USB discovery was not rejected.' }
+        $response.Dispose()
     }
     finally {
         $browser.Dispose()
@@ -86,12 +92,27 @@ try {
         }
     }
 
+    $response = $client.GetAsync("$base/api/usb-devices").GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -ne 200) {
+        throw "Authenticated USB discovery failed ($([int]$response.StatusCode)): $($response.Content.ReadAsStringAsync().GetAwaiter().GetResult())"
+    }
+    $response.Dispose()
+    $response = $client.PostAsync("$base/api/card/publish", $null).GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -ne 409) { throw 'Publishing without an inspection must fail.' }
+    $response.Dispose()
+    $content = [Net.Http.StringContent]::new('{"vidPid":"invalid","before":[]}', [Text.Encoding]::UTF8, 'application/json')
+    $response = $client.PostAsync("$base/api/card/inspect", $content).GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -ne 400) { throw 'An invalid reader identity must be rejected.' }
+    $response.Dispose()
+    $content.Dispose()
+
     $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, "$base/")
     $request.Headers.Host = 'example.com'
     $response = $client.SendAsync($request).GetAwaiter().GetResult()
     if ([int]$response.StatusCode -ne 403) { throw 'Foreign Host header was not rejected with 403.' }
     $response.Dispose()
     $request.Dispose()
+    $testPassed = $true
     Write-Output 'Linux service smoke test passed.'
 }
 finally {
@@ -109,6 +130,9 @@ finally {
         }
     }
     if (-not $process.WaitForExit(5000)) { $process.Kill() }
+    if (-not $testPassed -and $null -ne $serviceOutput) {
+        Write-Warning "Linux service output: $($serviceOutput.GetAwaiter().GetResult().Replace($token, '[redacted]'))"
+    }
     $process.Dispose()
     $client.Dispose()
 }

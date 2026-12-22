@@ -115,6 +115,49 @@ internal sealed class UsbDeviceService
             throw new InvalidOperationException($"Unbinding completed, but usbipd did not report Bus ID {busId} as not shared. Check its current state before retrying.");
     }
 
+    public async Task AttachReaderAsync(string busId, string vidPid, string distro)
+    {
+        if (await GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.ForceBound)
+            throw new InvalidOperationException("The selected reader is not force-bound and unattached. Refresh its state before inspecting.");
+
+        await RunUsbipdAsync("attach", "--wsl", distro, "--busid", busId);
+    }
+
+    public async Task DetachReaderAsync(string busId, string vidPid)
+    {
+        if (await GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.Attached)
+            throw new InvalidOperationException("The selected reader is no longer attached, or its identity cannot be verified. Refresh its state.");
+
+        await RunUsbipdAsync("detach", "--busid", busId);
+        if (await GetReaderBindingStateAsync(busId, vidPid) is not (ReaderBindingState.Shared or ReaderBindingState.ForceBound))
+            throw new InvalidOperationException("usbipd completed detach, but the reader is not reported as shared and unattached. Check its state.");
+    }
+
+    private static async Task RunUsbipdAsync(params string[] arguments)
+    {
+        var info = new ProcessStartInfo("usbipd.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start usbipd.");
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var text = $"{await output}\n{await error}".Trim();
+        if (process.ExitCode != 0)
+        {
+            var errors = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(line => line.Contains("error:", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var details = errors.Length > 0 ? string.Join(" ", errors) : text;
+            throw new InvalidOperationException($"usbipd exited with code {process.ExitCode}: {details}");
+        }
+    }
+
     private static UsbDeviceSnapshot? FindReader(IEnumerable<UsbDeviceSnapshot> devices, string busId) =>
         devices.FirstOrDefault(device =>
             string.Equals(device.BusId, busId, StringComparison.OrdinalIgnoreCase));

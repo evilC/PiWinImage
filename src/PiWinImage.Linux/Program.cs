@@ -19,6 +19,7 @@ builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0
 builder.Services.AddRazorComponents();
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddTransient<PrerequisiteReport>();
+builder.Services.AddSingleton<CardInspection>();
 var app = builder.Build();
 
 bool Matches(string? candidate)
@@ -63,6 +64,43 @@ app.MapPost("/shutdown", (IHostApplicationLifetime lifetime) =>
 {
     lifetime.StopApplication();
     return Results.Ok();
+});
+app.MapGet("/api/usb-devices", (HttpContext context, CardInspection inspection) =>
+{
+    if (!Matches(context.Request.Headers["X-PiWinImage-Token"].ToString())) return Results.Unauthorized();
+    try { return Results.Ok(inspection.GetUsbDevices()); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        return Results.Problem(ex.Message, statusCode: StatusCodes.Status500InternalServerError);
+    }
+});
+app.MapPost("/api/card/clear", (HttpContext context, CardInspection inspection) =>
+{
+    if (!Matches(context.Request.Headers["X-PiWinImage-Token"].ToString())) return Results.Unauthorized();
+    inspection.Clear();
+    return Results.Ok();
+});
+app.MapPost("/api/card/publish", (HttpContext context, CardInspection inspection) =>
+{
+    if (!Matches(context.Request.Headers["X-PiWinImage-Token"].ToString())) return Results.Unauthorized();
+    try { inspection.Publish(); }
+    catch (InvalidOperationException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status409Conflict); }
+    return Results.Ok();
+});
+app.MapPost("/api/card/inspect", async (HttpContext context, CardInspection inspection, CardInspectionRequest request) =>
+{
+    if (!Matches(context.Request.Headers["X-PiWinImage-Token"].ToString())) return Results.Unauthorized();
+    try
+    {
+        var mounted = await inspection.InspectAsync(request, context.RequestAborted);
+        return Results.Ok(new CardInspectionResponse(mounted));
+    }
+    catch (ArgumentException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
+        System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
+    {
+        return Results.Problem(ex.Message, statusCode: StatusCodes.Status500InternalServerError);
+    }
 });
 app.UseAntiforgery();
 app.MapStaticAssets();
