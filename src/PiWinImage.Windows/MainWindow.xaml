@@ -15,7 +15,16 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock Text="Windows - USB card reader" />
+        <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <TextBlock Grid.Column="1" Text="Card Reader" FontWeight="SemiBold" />
+            <Border Grid.Column="2" Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </Grid>
         <Grid Grid.Row="1" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -28,8 +37,17 @@
             <Button x:Name="RefreshReaderButton" Grid.Column="2" Content="Refresh" Click="RefreshReader_Click" />
             <Button x:Name="ReaderBindingButton" Grid.Column="3" Content="Reader state unknown" Click="ReaderBinding_Click" IsEnabled="False" />
         </Grid>
-        <Border Grid.Row="2" Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-        <TextBlock Grid.Row="3" Text="WSL - Select an Ubuntu WSL 2 instance:" />
+        <Grid Grid.Row="2" ColumnSpacing="10" Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <TextBlock Grid.Column="1" Text="WSL" FontWeight="SemiBold" />
+            <Border Grid.Column="2" Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </Grid>
+        <TextBlock Grid.Row="3" Text="Select an Ubuntu WSL 2 instance:" />
         <Grid Grid.Row="4" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
