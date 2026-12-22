@@ -7,6 +7,7 @@ internal enum ReaderBindingState
     DifferentDevice,
     NotShared,
     Shared,
+    ForceBound,
     Attached
 }
 
@@ -19,11 +20,42 @@ internal static class ReaderBindingStateEvaluator
             return ReaderBindingState.DifferentDevice;
         if (string.Equals(reader.State, "Not shared", StringComparison.OrdinalIgnoreCase))
             return ReaderBindingState.NotShared;
-        if (string.Equals(reader.State, "Shared", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(reader.State, "Shared (forced)", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(reader.State, "Shared", StringComparison.OrdinalIgnoreCase))
             return ReaderBindingState.Shared;
+        if (string.Equals(reader.State, "Shared (forced)", StringComparison.OrdinalIgnoreCase))
+            return ReaderBindingState.ForceBound;
         if (string.Equals(reader.State, "Attached", StringComparison.OrdinalIgnoreCase))
             return ReaderBindingState.Attached;
         return ReaderBindingState.Unknown;
+    }
+
+}
+
+internal static class ReaderStatusPresentation
+{
+    public static (string State, string Message, bool ShowWarning) Create(
+        bool hasReader, ReaderBindingState state, string? stateMessage = null)
+    {
+        if (!hasReader) return ("-", "Please select a reader", false);
+
+        var stateText = state switch
+        {
+            ReaderBindingState.NotShared => "Unbound",
+            ReaderBindingState.ForceBound => "Force Bound",
+            ReaderBindingState.Shared => "Shared",
+            ReaderBindingState.Attached => "Attached",
+            ReaderBindingState.Missing => "Unavailable",
+            ReaderBindingState.DifferentDevice => "Changed",
+            _ => "Unknown"
+        };
+        var message = stateMessage ?? state switch
+        {
+            ReaderBindingState.NotShared => "Reader must be bound to perform operations",
+            ReaderBindingState.ForceBound => "Bound and ready (Reader hidden from Windows)",
+            ReaderBindingState.Shared => "Reader is shared with usbipd.",
+            ReaderBindingState.Attached => "Reader is attached.",
+            _ => "Reader state is unknown."
+        };
+        return (stateText, message, state == ReaderBindingState.ForceBound && stateMessage is null);
     }
 }

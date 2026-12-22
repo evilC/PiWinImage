@@ -25,17 +25,35 @@
             <TextBlock Grid.Column="1" Text="Card Reader" FontWeight="SemiBold" />
             <Border Grid.Column="2" Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
         </Grid>
-        <Grid Grid.Row="1" ColumnSpacing="8">
+        <Grid Grid.Row="1" RowSpacing="8" ColumnSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="ReaderStatusText" VerticalAlignment="Center" Text="No reader configured." TextWrapping="Wrap" />
-            <Button x:Name="IdentifyReaderButton" Grid.Column="1" Content="Identify reader" Click="IdentifyReader_Click" />
-            <Button x:Name="RefreshReaderButton" Grid.Column="2" Content="Refresh" Click="RefreshReader_Click" />
-            <Button x:Name="ReaderBindingButton" Grid.Column="3" Content="Reader state unknown" Click="ReaderBinding_Click" IsEnabled="False" />
+            <TextBlock Text="Selected reader:" VerticalAlignment="Center" />
+            <TextBlock x:Name="SelectedReaderText" Grid.Column="1" VerticalAlignment="Center" Text="None" TextWrapping="Wrap" />
+            <Button x:Name="IdentifyReaderButton" Grid.Column="2" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                    Content="Identify reader" Click="IdentifyReader_Click" />
+            <TextBlock Grid.Row="1" Text="State:" VerticalAlignment="Center" />
+            <TextBlock x:Name="ReaderStateText" Grid.Row="1" Grid.Column="1" Text="-" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="ReaderBindingButton" Grid.Row="1" Grid.Column="2" Content="Bind" Click="ReaderBinding_Click" IsEnabled="False" />
+            <Button x:Name="RefreshReaderButton" Grid.Row="1" Grid.Column="3" Content="Refresh" Click="RefreshReader_Click" />
+            <Grid Grid.Row="2" Grid.ColumnSpan="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon x:Name="ReaderWarningIcon" Glyph="&#xE7BA;" FontSize="16" Margin="0,0,6,0"
+                          Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed" />
+                <TextBlock x:Name="ReaderStatusText" Grid.Column="1" Text="Please select a reader" TextWrapping="Wrap" />
+            </Grid>
         </Grid>
         <Grid Grid.Row="2" ColumnSpacing="10" Margin="0,4,0,0">
             <Grid.ColumnDefinitions>

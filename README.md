@@ -30,10 +30,10 @@ design.
 
 The Windows host can identify a USB card reader by asking you to safely eject
 one of its mounted cards. It saves the reader's Bus ID and VID/PID in
-`%LOCALAPPDATA%\PiWinImage\settings.json`. **Force-bind reader** checks that the
+`%LOCALAPPDATA%\PiWinImage\settings.json`. **Bind** checks that the
 device still matches the saved VID/PID and that none of its volumes are mounted
 in Windows before requesting administrator approval to bind it with usbipd.
-**Restore Windows access** removes that binding. Binding does not yet attach
+**Unbind** removes that binding. Binding does not yet attach
 the reader to WSL. The button changes with the reader's current state; use
 the reader's **Refresh** button after changes made in another application.
 Binding actions are unavailable if the state cannot be verified or the reader

@@ -94,7 +94,7 @@ internal sealed class UsbDeviceService
         await RunUsbipdElevatedAsync("bind --force", busId);
         var updated = await GetDeviceSnapshotAsync();
         var boundReader = FindReader(updated, busId);
-        if (ReaderBindingStateEvaluator.Evaluate(boundReader, vidPid) != ReaderBindingState.Shared)
+        if (ReaderBindingStateEvaluator.Evaluate(boundReader, vidPid) is not (ReaderBindingState.Shared or ReaderBindingState.ForceBound))
             throw new InvalidOperationException($"Binding completed, but usbipd did not report Bus ID {busId} as shared. Check its current state before retrying.");
     }
 
@@ -106,7 +106,7 @@ internal sealed class UsbDeviceService
             throw new InvalidOperationException($"No USB device is currently connected at Bus ID {busId}.");
         if (!string.Equals(reader.VidPid, vidPid, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The device at Bus ID {busId} has changed. Re-identify it before restoring Windows access.");
-        if (ReaderBindingStateEvaluator.Evaluate(reader, vidPid) != ReaderBindingState.Shared)
+        if (ReaderBindingStateEvaluator.Evaluate(reader, vidPid) is not (ReaderBindingState.Shared or ReaderBindingState.ForceBound))
             throw new InvalidOperationException("The reader is no longer shared without being attached. Refresh its status before restoring Windows access.");
 
         await RunUsbipdElevatedAsync("unbind", busId);
