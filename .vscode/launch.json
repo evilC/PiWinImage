@@ -6,7 +6,7 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/src/PiWinImage.Windows/bin/Debug/net10.0-windows/PiWinImage.Windows.exe",
+            "program": "${workspaceFolder}/src/PiWinImage.Windows/bin/x64/Debug/net10.0-windows10.0.26100.0/win-x64/PiWinImage.Windows.exe",
             "cwd": "${workspaceFolder}"
         }
     ]

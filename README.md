@@ -8,14 +8,16 @@ or write SD cards.
 ## Run the prototype
 
 Requirements: Windows, WSL 2 with Ubuntu, the .NET 10 SDK, and the WebView2
-runtime. The published Linux app includes its own runtime; no .NET installation
-inside Ubuntu is needed. The current development publish targets x64.
+runtime. The Windows host uses WinUI 3 and an app-local Windows App SDK. The
+published Linux app includes its own runtime; no .NET installation inside
+Ubuntu is needed. The current development build targets x64.
 
 From the repository root in PowerShell:
 
 ```powershell
 dotnet publish .\src\PiWinImage.Linux\PiWinImage.Linux.csproj --configuration Debug --runtime linux-x64 --self-contained true --output .\artifacts\linux-x64
-dotnet run --project .\src\PiWinImage.Windows\PiWinImage.Windows.csproj
+dotnet build .\src\PiWinImage.Windows\PiWinImage.Windows.csproj -p:Platform=x64
+.\src\PiWinImage.Windows\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\PiWinImage.Windows.exe
 ```
 
 Select an Ubuntu WSL 2 instance and click **Connect**. The Linux app runs as
@@ -35,7 +37,7 @@ Build and publish output can be regenerated and is not committed.
 ## Development
 
 Open the repository in Windows VS Code and press **F5** with the **Windows
-host** launch configuration selected. It builds the solution, publishes the
+host** launch configuration selected. It builds the Windows host, publishes the
 Linux app to the Windows `artifacts` folder, and starts the Windows debugger.
 The host runs the published Linux executable in the selected instance.
 Single-window remote debugging of the Linux process is still to be configured

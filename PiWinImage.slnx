@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/PiWinImage.Linux/PiWinImage.Linux.csproj" />
-    <Project Path="src/PiWinImage.Windows/PiWinImage.Windows.csproj" />
+    <Project Path="src/PiWinImage.Windows/PiWinImage.Windows.csproj">
+      <Platform Project="x64" />
+    </Project>
   </Folder>
 </Solution>

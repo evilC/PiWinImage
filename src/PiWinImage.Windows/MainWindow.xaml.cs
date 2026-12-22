@@ -1,22 +1,23 @@
 using System.Diagnostics;
-using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Windows;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
 
 namespace PiWinImage.Windows;
 
-public partial class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private Process? service;
     private string? token;
     private int port;
+    private bool busy;
     private bool closing;
-    private bool connecting;
+    private bool browserInitialized;
     private bool updatingSelection = true;
     private bool settingsWritable = true;
     private AppSettings settings = new();
@@ -26,18 +27,19 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Loaded += async (_, _) =>
-        {
-            LoadSettings();
-            await RefreshDistrosAsync();
-            if (!closing && settings.AutoConnect && DistroPicker.SelectedItem is string selected &&
-                selected == settings.LastInstance)
-                await ConnectAsync();
-        };
-        Closing += MainWindow_Closing;
+        AppWindow.Resize(new global::Windows.Graphics.SizeInt32(950, 650));
+        AppWindow.Closing += OnClosing;
+        _ = InitializeAsync();
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshDistrosAsync();
+    private async Task InitializeAsync()
+    {
+        LoadSettings();
+        await RefreshDistrosAsync();
+        if (!closing && settings.AutoConnect && DistroPicker.SelectedItem is string selected &&
+            selected == settings.LastInstance)
+            await ConnectAsync();
+    }
 
     private void LoadSettings()
     {
@@ -51,8 +53,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             settingsWritable = false;
-            MessageBox.Show(this, $"Could not load settings from {SettingsPath}:\n{ex.Message}\n\nSettings will not be overwritten.",
-                "PiWinImage settings", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowSettingsWarning($"Could not load settings from {SettingsPath}: {ex.Message}. Settings will not be overwritten.");
         }
     }
 
@@ -75,12 +76,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, $"Could not save settings to {SettingsPath}:\n{ex.Message}",
-                "PiWinImage settings", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowSettingsWarning($"Could not save settings to {SettingsPath}: {ex.Message}");
         }
     }
 
-    private void DistroPicker_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void ShowSettingsWarning(string message)
+    {
+        SettingsWarning.Title = "PiWinImage settings";
+        SettingsWarning.Message = message;
+        SettingsWarning.IsOpen = true;
+    }
+
+    private void DistroPicker_SelectionChanged(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
     {
         if (updatingSelection || DistroPicker.SelectedItem is not string selected) return;
         settings.LastInstance = selected;
@@ -95,10 +102,11 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshDistrosAsync();
+
     private async Task RefreshDistrosAsync()
     {
-        RefreshButton.IsEnabled = false;
-        DistroPicker.IsEnabled = false;
+        SetBusy(true);
         try
         {
             var info = new ProcessStartInfo("wsl.exe")
@@ -148,9 +156,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            RefreshButton.IsEnabled = true;
-            DistroPicker.IsEnabled = true;
             updatingSelection = false;
+            SetBusy(false);
         }
     }
 
@@ -164,10 +171,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        ConnectButton.IsEnabled = false;
-        RefreshButton.IsEnabled = false;
-        DistroPicker.IsEnabled = false;
-        connecting = true;
+        SetBusy(true);
         try
         {
             await StopServiceAsync();
@@ -206,13 +210,22 @@ public partial class MainWindow : Window
             _ = service.StandardOutput.ReadToEndAsync();
             await WaitForForwardingAsync(timeout.Token);
             await Browser.EnsureCoreWebView2Async();
-            Browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-            Browser.CoreWebView2.NavigationStarting += (_, args) =>
+            if (!browserInitialized)
             {
-                if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) ||
-                    uri.Scheme != Uri.UriSchemeHttp || uri.Host != "127.0.0.1" || uri.Port != port)
-                    args.Cancel = true;
-            };
+                Browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                Browser.CoreWebView2.NavigationStarting += (_, args) =>
+                {
+                    if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) ||
+                        uri.Scheme != Uri.UriSchemeHttp || uri.Host != "127.0.0.1" || uri.Port != port)
+                        args.Cancel = true;
+                };
+                Browser.CoreWebView2.NavigationCompleted += (_, args) =>
+                {
+                    if (!args.IsSuccess)
+                        StatusText.Text = $"WebView navigation failed: {args.WebErrorStatus}";
+                };
+                browserInitialized = true;
+            }
             Browser.CoreWebView2.Navigate($"http://127.0.0.1:{port}/connect?token={token}");
             StatusText.Text = $"Connected to {distro}. This prototype is read-only.";
         }
@@ -223,10 +236,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            ConnectButton.IsEnabled = true;
-            RefreshButton.IsEnabled = true;
-            DistroPicker.IsEnabled = true;
-            connecting = false;
+            SetBusy(false);
         }
     }
 
@@ -301,13 +311,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private void SetBusy(bool value)
+    {
+        busy = value;
+        RefreshButton.IsEnabled = !value;
+        ConnectButton.IsEnabled = !value;
+        DistroPicker.IsEnabled = !value;
+    }
+
+    private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (closing) return;
-        e.Cancel = true;
-        if (connecting)
+        args.Cancel = true;
+        if (busy)
         {
-            StatusText.Text = "Please wait for the connection attempt to finish before closing.";
+            StatusText.Text = "Please wait for the current operation to finish before closing.";
             return;
         }
         closing = true;

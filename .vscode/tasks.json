@@ -2,10 +2,10 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "build solution",
+            "label": "build Windows host",
             "type": "process",
             "command": "dotnet",
-            "args": ["build", "${workspaceFolder}/PiWinImage.slnx"],
+            "args": ["build", "${workspaceFolder}/src/PiWinImage.Windows/PiWinImage.Windows.csproj", "-p:Platform=x64"],
             "problemMatcher": "$msCompile"
         },
         {
@@ -25,7 +25,7 @@
         {
             "label": "build",
             "dependsOrder": "sequence",
-            "dependsOn": ["build solution", "publish Linux"],
+            "dependsOn": ["build Windows host", "publish Linux"],
             "problemMatcher": [],
             "group": "build"
         }
