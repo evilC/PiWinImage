@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
     private string? token;
     private int port;
     private bool busy;
+    private bool starting;
     private bool closing;
     private bool browserInitialized;
     private bool updatingSelection = true;
@@ -39,17 +40,22 @@ public sealed partial class MainWindow : Window
 
     private async Task InitializeAsync()
     {
-        LoadSettings();
-        await RefreshDistrosAsync();
-        SetBusy(true);
+        starting = true;
         try
         {
-            await RefreshReaderStateAsync();
+            LoadSettings();
+            await Task.WhenAll(RefreshReaderStateAsync(), InitializeWslAsync());
         }
         finally
         {
-            SetBusy(false);
+            starting = false;
+            SetBusy(busy);
         }
+    }
+
+    private async Task InitializeWslAsync()
+    {
+        await RefreshDistrosAsync();
         if (!closing && settings.AutoConnect && DistroPicker.SelectedItem is string selected &&
             selected == settings.LastInstance)
             await ConnectAsync();
@@ -484,12 +490,13 @@ public sealed partial class MainWindow : Window
     private void SetBusy(bool value)
     {
         busy = value;
-        RefreshButton.IsEnabled = !value;
-        ConnectButton.IsEnabled = !value;
-        DistroPicker.IsEnabled = !value;
-        IdentifyReaderButton.IsEnabled = !value || identifyReaderCancellation is not null;
-        RefreshReaderButton.IsEnabled = !value && settings.ReaderBusId is not null && settings.ReaderVidPid is not null;
-        ReaderBindingButton.IsEnabled = !value && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared);
+        var unavailable = value || starting;
+        RefreshButton.IsEnabled = !unavailable;
+        ConnectButton.IsEnabled = !unavailable;
+        DistroPicker.IsEnabled = !unavailable;
+        IdentifyReaderButton.IsEnabled = !unavailable || identifyReaderCancellation is not null;
+        RefreshReaderButton.IsEnabled = !unavailable && settings.ReaderBusId is not null && settings.ReaderVidPid is not null;
+        ReaderBindingButton.IsEnabled = !unavailable && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared);
         ReaderBindingButton.Content = readerBindingState switch
         {
             ReaderBindingState.NotShared => "Force-bind reader",
@@ -512,7 +519,7 @@ public sealed partial class MainWindow : Window
     {
         if (closing) return;
         args.Cancel = true;
-        if (busy)
+        if (busy || starting)
         {
             StatusText.Text = "Please wait for the current operation to finish before closing.";
             return;

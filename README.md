@@ -46,6 +46,8 @@ binding or restoring Windows access.
 The selected instance and optional **Connect automatically at startup** setting
 are saved in `%LOCALAPPDATA%\PiWinImage\settings.json`. If the saved instance
 is unavailable, select one manually; the app will not auto-connect to another.
+At startup, the reader state is checked in parallel with WSL discovery and
+auto-connect.
 
 The Linux publish lives on Windows storage in `artifacts`, not in the WSL
 virtual disk. No backups or large staging files are created by the prototype.
