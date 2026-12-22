@@ -21,10 +21,12 @@ dotnet build .\src\PiWinImage.Windows\PiWinImage.Windows.csproj -p:Platform=x64
 ```
 
 Select an Ubuntu WSL 2 instance and click **Connect**. The Linux app runs as
-that instance's default user, serves the read-only UI on loopback, and is
-stopped when the Windows host closes or switches instance. A per-launch token
-protects the local service. This is a prototype, not a security boundary or a
-finished deployment design.
+that instance's default user and serves the read-only UI on loopback. Click
+**Disconnect** to stop its service without closing the Windows host; to switch
+instances, disconnect, select another instance, and connect again. The service
+is also stopped when the host closes. A per-launch token protects the local
+service. This is a prototype, not a security boundary or a finished deployment
+design.
 
 The selected instance and optional **Connect automatically at startup** setting
 are saved in `%LOCALAPPDATA%\PiWinImage\settings.json`. If the saved instance

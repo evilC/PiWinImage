@@ -13,6 +13,7 @@ namespace PiWinImage.Windows;
 public sealed partial class MainWindow : Window
 {
     private Process? service;
+    private string? connectedDistro;
     private string? token;
     private int port;
     private bool busy;
@@ -161,7 +162,28 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void Connect_Click(object sender, RoutedEventArgs e) => await ConnectAsync();
+    private async void Connect_Click(object sender, RoutedEventArgs e)
+    {
+        if (service is null)
+        {
+            await ConnectAsync();
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var distro = connectedDistro;
+            var stoppedCleanly = await StopServiceAsync();
+            if (browserInitialized) Browser.CoreWebView2.Navigate("about:blank");
+            if (stoppedCleanly)
+                StatusText.Text = $"Disconnected from {distro ?? "the WSL instance"}.";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
 
     private async Task ConnectAsync()
     {
@@ -215,6 +237,7 @@ public sealed partial class MainWindow : Window
                 Browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
                 Browser.CoreWebView2.NavigationStarting += (_, args) =>
                 {
+                    if (args.Uri == "about:blank") return;
                     if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) ||
                         uri.Scheme != Uri.UriSchemeHttp || uri.Host != "127.0.0.1" || uri.Port != port)
                         args.Cancel = true;
@@ -227,6 +250,8 @@ public sealed partial class MainWindow : Window
                 browserInitialized = true;
             }
             Browser.CoreWebView2.Navigate($"http://127.0.0.1:{port}/connect?token={token}");
+            connectedDistro = distro;
+            ConnectButton.Content = "Disconnect";
             StatusText.Text = $"Connected to {distro}. This prototype is read-only.";
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException or UnauthorizedAccessException or HttpRequestException or COMException)
@@ -283,9 +308,10 @@ public sealed partial class MainWindow : Window
         throw new FileNotFoundException("Linux prototype not found. Publish it first as described in README.md.");
     }
 
-    private async Task StopServiceAsync()
+    private async Task<bool> StopServiceAsync()
     {
-        if (service is null) return;
+        if (service is null) return true;
+        var stoppedCleanly = true;
         try
         {
             if (!service.HasExited && token is not null && port != 0)
@@ -299,6 +325,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or TimeoutException or InvalidOperationException)
         {
+            stoppedCleanly = false;
             StatusText.Text = $"Could not stop the Linux service cleanly: {ex.Message}";
         }
         finally
@@ -306,9 +333,12 @@ public sealed partial class MainWindow : Window
             if (!service.HasExited) service.Kill(entireProcessTree: true);
             service.Dispose();
             service = null;
+            connectedDistro = null;
             token = null;
             port = 0;
+            ConnectButton.Content = "Connect";
         }
+        return stoppedCleanly;
     }
 
     private void SetBusy(bool value)
