@@ -139,8 +139,11 @@ public sealed partial class MainWindow : Window
         SetBusy(true);
         try
         {
+            await EnsureReaderCanBeIdentifiedAsync(cancellation.Token);
             var progress = new Progress<string>(message => StatusText.Text = message);
             var identified = await usbDeviceService.IdentifyReaderAsync(cancellation.Token, progress);
+            await EnsureReaderCanBeIdentifiedAsync(cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
             settings.ReaderBusId = identified.BusId;
             settings.ReaderVidPid = identified.VidPid;
             settings.ReaderDescription = identified.Description;
@@ -165,6 +168,16 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task EnsureReaderCanBeIdentifiedAsync(CancellationToken cancellationToken)
+    {
+        if (settings.ReaderBusId is not string || settings.ReaderVidPid is not string) return;
+        await RefreshReaderStateAsync(cancellationToken);
+        if (readerBindingState is ReaderBindingState.Shared or ReaderBindingState.Attached)
+            throw new InvalidOperationException("Restore Windows access to the configured reader before identifying another.");
+        if (readerBindingState == ReaderBindingState.Unknown)
+            throw new InvalidOperationException("Could not verify the configured reader's state. Refresh it before identifying another.");
+    }
+
     private async void RefreshReader_Click(object sender, RoutedEventArgs e)
     {
         SetBusy(true);
@@ -178,16 +191,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task RefreshReaderStateAsync()
+    private async Task RefreshReaderStateAsync(CancellationToken cancellationToken = default)
     {
-        readerBindingState = ReaderBindingState.Unknown;
         readerStateMessage = null;
         UpdateReaderControls();
         if (settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid)
             return;
         try
         {
-            readerBindingState = await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid);
+            readerBindingState = await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid, cancellationToken);
             readerStateMessage = readerBindingState switch
             {
                 ReaderBindingState.NotShared => "Not shared.",
@@ -200,7 +212,13 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
         {
+            readerBindingState = ReaderBindingState.Unknown;
             readerStateMessage = $"Could not check reader state: {ex.Message}";
+        }
+        catch (OperationCanceledException)
+        {
+            readerBindingState = ReaderBindingState.Unknown;
+            throw;
         }
         finally
         {
@@ -494,7 +512,12 @@ public sealed partial class MainWindow : Window
         RefreshButton.IsEnabled = !unavailable;
         ConnectButton.IsEnabled = !unavailable;
         DistroPicker.IsEnabled = !unavailable;
-        IdentifyReaderButton.IsEnabled = !unavailable || identifyReaderCancellation is not null;
+        var identifying = identifyReaderCancellation is not null;
+        IdentifyReaderButton.Visibility = !identifying && readerBindingState is (ReaderBindingState.Shared or ReaderBindingState.Attached)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        IdentifyReaderButton.IsEnabled = identifying || (!unavailable &&
+            (settings.ReaderBusId is null || settings.ReaderVidPid is null || readerBindingState != ReaderBindingState.Unknown));
         RefreshReaderButton.IsEnabled = !unavailable && settings.ReaderBusId is not null && settings.ReaderVidPid is not null;
         ReaderBindingButton.IsEnabled = !unavailable && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared);
         ReaderBindingButton.Content = readerBindingState switch

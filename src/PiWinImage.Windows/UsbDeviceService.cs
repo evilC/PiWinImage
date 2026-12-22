@@ -7,9 +7,9 @@ namespace PiWinImage.Windows;
 
 internal sealed class UsbDeviceService
 {
-    public async Task<ReaderBindingState> GetReaderBindingStateAsync(string busId, string vidPid)
+    public async Task<ReaderBindingState> GetReaderBindingStateAsync(string busId, string vidPid, CancellationToken cancellationToken = default)
     {
-        var devices = await GetDeviceSnapshotAsync();
+        var devices = await GetDeviceSnapshotAsync(cancellationToken);
         return ReaderBindingStateEvaluator.Evaluate(FindReader(devices, busId), vidPid);
     }
 

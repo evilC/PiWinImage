@@ -37,7 +37,8 @@ in Windows before requesting administrator approval to bind it with usbipd.
 the reader to WSL. The button changes with the reader's current state; use
 the reader's **Refresh** button after changes made in another application.
 Binding actions are unavailable if the state cannot be verified or the reader
-is attached.
+is attached. Identify another reader after restoring Windows access to the
+configured reader.
 
 USB reader discovery and binding require usbipd-win to be installed. Binding
 is a system-level operation; the app asks for administrator approval only when
