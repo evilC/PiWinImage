@@ -96,13 +96,11 @@ public sealed partial class MainWindow
         SetBusy(true);
         try
         {
-            var wasAttachedByUs = ownedReader is not null;
-            if (!await TryDetachOwnedReaderAsync())
+            if (!await TryStopReaderMonitoringAsync())
             {
-                WslPanel.StatusText.Text = "Could not disconnect because the reader could not be safely detached. See Backup / Restore or Card Reader.";
+                WslPanel.StatusText.Text = "Could not disconnect because reader monitoring could not be stopped. See Backup / Restore.";
                 return;
             }
-            if (wasAttachedByUs) await RefreshReaderStateAsync();
             var distro = connectedDistro;
             var stoppedCleanly = await StopServiceAsync();
             if (browserInitialized)
@@ -110,7 +108,6 @@ public sealed partial class MainWindow
                 BackupPanel.Browser.CoreWebView2.Navigate("about:blank");
                 WslPanel.Browser.CoreWebView2.Navigate("about:blank");
             }
-            BackupPanel.CardStatusText.Text = string.Empty;
             if (stoppedCleanly)
                 WslPanel.StatusText.Text = $"Disconnected from {distro ?? "the WSL instance"}.";
         }
@@ -131,8 +128,12 @@ public sealed partial class MainWindow
         SetBusy(true);
         try
         {
-            await StopServiceAsync();
-            var binary = FindLinuxBinary();
+            if (!await StopServiceAsync())
+                throw new InvalidOperationException("The previous Linux service could not be cleaned up.");
+            var publishedBinary = FindLinuxBinary();
+            WslPanel.StatusText.Text = "Preparing Linux service...";
+            linuxDeployment = await Task.Run(() => LinuxServiceDeployment.Create(publishedBinary));
+            var binary = linuxDeployment.BinaryPath;
             token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var info = new ProcessStartInfo("wsl.exe")
             {
@@ -144,11 +145,14 @@ public sealed partial class MainWindow
             };
             foreach (var arg in new[] { "-d", distro, "--", "sh", "-s" }) info.ArgumentList.Add(arg);
             info.Environment["PIWINIMAGE_LINUX_APP"] = binary;
+            info.Environment["PIWINIMAGE_COORDINATOR"] = linuxDeployment.CoordinatorPath;
+            info.Environment["PIWINIMAGE_PUBLISHED_APP"] = publishedBinary;
+            info.Environment["PIWINIMAGE_DEPLOYMENT_ROOT"] = Path.Combine(Path.GetTempPath(), "PiWinImage");
             info.Environment["PIWINIMAGE_TOKEN"] = token;
             var inherited = info.Environment.TryGetValue("WSLENV", out var wslEnv) ? wslEnv : null;
             info.Environment["WSLENV"] = string.IsNullOrEmpty(inherited)
-                ? "PIWINIMAGE_LINUX_APP/p:PIWINIMAGE_TOKEN"
-                : $"{inherited}:PIWINIMAGE_LINUX_APP/p:PIWINIMAGE_TOKEN";
+                ? "PIWINIMAGE_LINUX_APP/p:PIWINIMAGE_COORDINATOR/p:PIWINIMAGE_PUBLISHED_APP/p:PIWINIMAGE_DEPLOYMENT_ROOT/p:PIWINIMAGE_TOKEN"
+                : $"{inherited}:PIWINIMAGE_LINUX_APP/p:PIWINIMAGE_COORDINATOR/p:PIWINIMAGE_PUBLISHED_APP/p:PIWINIMAGE_DEPLOYMENT_ROOT/p:PIWINIMAGE_TOKEN";
 
             service = Process.Start(info) ?? throw new InvalidOperationException("Could not start the Linux service.");
             var startedService = service;
@@ -158,8 +162,8 @@ public sealed partial class MainWindow
                 if (service != startedService || ownedReader is null) return;
                 DeviceMonitorFailed("The Linux service stopped unexpectedly.");
             });
-            await service.StandardInput.WriteAsync("exec \"$PIWINIMAGE_LINUX_APP\"\n");
-            service.StandardInput.Close();
+            await service.StandardInput.WriteAsync("exec \"$PIWINIMAGE_COORDINATOR\" --start-service\n");
+            await service.StandardInput.FlushAsync();
             var errorTask = service.StandardError.ReadToEndAsync();
             WslPanel.StatusText.Text = $"Starting Linux service in {distro}...";
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -177,7 +181,7 @@ public sealed partial class MainWindow
             await WslPanel.Browser.EnsureCoreWebView2Async();
             if (!browserInitialized)
             {
-                ConfigureBrowser(BackupPanel.Browser, message => BackupPanel.CardStatusText.Text = message);
+                ConfigureBrowser(BackupPanel.Browser, message => SetCardStatus(message));
                 ConfigureBrowser(WslPanel.Browser, message => WslPanel.StatusText.Text = message);
                 browserInitialized = true;
             }
@@ -186,11 +190,16 @@ public sealed partial class MainWindow
             connectedDistro = distro;
             WslPanel.ConnectButton.Content = "Disconnect";
             WslPanel.StatusText.Text = $"Connected to {distro}.";
+            await RefreshReaderStateAsync();
+            if (readerBindingState == ReaderBindingState.Attached &&
+                settings.ReaderBusId is string busId && settings.ReaderVidPid is string vidPid)
+                await AdoptAttachedReaderAsync(distro, busId, vidPid);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException or UnauthorizedAccessException or HttpRequestException or COMException)
         {
-            await StopServiceAsync();
-            WslPanel.StatusText.Text = $"Could not start the Linux service: {ex.Message}";
+            var stoppedCleanly = await StopServiceAsync();
+            var cleanupMessage = stoppedCleanly ? string.Empty : $" {WslPanel.StatusText.Text}";
+            WslPanel.StatusText.Text = $"Could not start the Linux service: {ex.Message}{cleanupMessage}";
         }
         finally
         {
@@ -272,8 +281,9 @@ public sealed partial class MainWindow
 
     private async Task<bool> StopServiceAsync()
     {
-        if (service is null) return true;
+        if (service is null) return RemoveLinuxDeployment();
         var stoppedCleanly = true;
+        var safeToRemoveDeployment = false;
         try
         {
             if (!service.HasExited && token is not null && port != 0)
@@ -283,6 +293,12 @@ public sealed partial class MainWindow
                 using var response = await client.PostAsync($"http://127.0.0.1:{port}/shutdown", null);
                 response.EnsureSuccessStatusCode();
                 await service.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3));
+                safeToRemoveDeployment = true;
+            }
+            else
+            {
+                stoppedCleanly = false;
+                WslPanel.StatusText.Text = "The Linux service was not available for a clean shutdown.";
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or TimeoutException or InvalidOperationException)
@@ -300,6 +316,30 @@ public sealed partial class MainWindow
             port = 0;
             WslPanel.ConnectButton.Content = "Connect";
         }
+        if (safeToRemoveDeployment)
+            stoppedCleanly &= RemoveLinuxDeployment();
+        else if (linuxDeployment is not null)
+        {
+            WslPanel.StatusText.Text += $" Temporary service files were retained at {linuxDeployment.DirectoryPath}.";
+            linuxDeployment = null;
+        }
         return stoppedCleanly;
+    }
+
+    private bool RemoveLinuxDeployment()
+    {
+        var deployment = linuxDeployment;
+        if (deployment is null) return true;
+        try
+        {
+            deployment.Delete();
+            linuxDeployment = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WslPanel.StatusText.Text = $"Could not remove temporary Linux service files at {deployment.DirectoryPath}: {ex.Message}";
+            return false;
+        }
     }
 }

@@ -197,9 +197,9 @@ public sealed partial class MainWindow
             }
             if (ownedReader is not null)
             {
-                BackupPanel.CardStatusText.Text = releaseOnly
+                SetCardStatus(releaseOnly
                     ? "Attachment tracking released; the reader may still be attached."
-                    : "Reader detached.";
+                    : null, InfoBarSeverity.Warning);
                 await ReleaseOwnedReaderAsync();
             }
             SetReaderOperationMessage(releaseOnly ? "Attachment tracking released; the reader may still be attached." : null);

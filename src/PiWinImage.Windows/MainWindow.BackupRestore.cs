@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 
 namespace PiWinImage.Windows;
@@ -30,6 +31,48 @@ public sealed partial class MainWindow
     private long deviceEventVersion;
     private Task? cardRefreshTask;
 
+    private async Task AdoptAttachedReaderAsync(string distro, string busId, string vidPid)
+    {
+        try
+        {
+            ownershipUncertain = false;
+            monitorHealthy = true;
+            deviceMonitor = await WslDeviceMonitor.StartAsync(distro, DeviceChanged, DeviceMonitorFailed);
+            if (!monitorHealthy || await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.Attached)
+                throw new InvalidOperationException("The attached reader or device monitor could not be verified.");
+            ownedReader = new OwnedReader(busId, vidPid, []);
+            QueueCardRefresh();
+        }
+        catch (Exception ex) when (IsCardError(ex))
+        {
+            SetCardStatus($"Could not recognize the attached reader: {ex.Message}");
+            await StopDeviceMonitorAsync();
+        }
+    }
+
+    private async Task<bool> TryStopReaderMonitoringAsync()
+    {
+        detachingReader = true;
+        deviceEventVersion++;
+        BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        try
+        {
+            if (cardRefreshTask is not null) await cardRefreshTask;
+            await StopDeviceMonitorAsync();
+            ownedReader = null;
+            return true;
+        }
+        catch (Exception ex) when (IsCardError(ex))
+        {
+            SetCardStatus($"Could not stop reader monitoring: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            detachingReader = false;
+        }
+    }
+
     private async void AttachReader_Click(object sender, RoutedEventArgs e)
     {
         SetBusy(true);
@@ -43,7 +86,7 @@ public sealed partial class MainWindow
             if (connectedDistro is not string distro || token is null ||
                 settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid) return;
 
-            BackupPanel.CardStatusText.Text = "Starting Linux device monitoring...";
+            SetCardStatus(null);
             ownershipUncertain = false;
             monitorHealthy = true;
             deviceMonitor = await WslDeviceMonitor.StartAsync(distro, DeviceChanged, DeviceMonitorFailed);
@@ -52,7 +95,6 @@ public sealed partial class MainWindow
             await SendCardRequestAsync(client, HttpMethod.Post, CardAddress("/api/card/clear"));
             var baselineJson = await SendCardRequestAsync(client, HttpMethod.Get, CardAddress("/api/usb-devices"));
             var baseline = JsonSerializer.Deserialize<string[]>(baselineJson) ?? throw new JsonException("Linux USB device list was empty.");
-            BackupPanel.CardStatusText.Text = "Attaching reader to WSL...";
             attachingReader = true;
             usbRemovalDuringAttach = false;
             await usbDeviceService.AttachReaderAsync(busId, vidPid, distro);
@@ -70,8 +112,8 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (IsCardError(ex))
         {
-            BackupPanel.CardStatusText.Text = $"Could not attach the reader: {ex.Message} " +
-                "If it is attached, check the Card Reader tab before using the recovery detach.";
+            SetCardStatus($"Could not attach the reader: {ex.Message} " +
+                "If it is attached, check the Card Reader tab before using the recovery detach.");
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
             if (ownedReader is null) await StopDeviceMonitorAsync();
         }
@@ -102,7 +144,7 @@ public sealed partial class MainWindow
             deviceEventVersion++;
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
             if (!detachingReader)
-                BackupPanel.CardStatusText.Text = "The reader's USB connection was removed. Its attachment can no longer be verified; use the Card Reader tab for recovery.";
+                SetCardStatus("The reader's USB connection was removed. Its attachment can no longer be verified; use the Card Reader tab for recovery.");
             return;
         }
         QueueCardRefresh();
@@ -115,7 +157,7 @@ public sealed partial class MainWindow
         if (ownedReader is not null)
         {
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
-            BackupPanel.CardStatusText.Text = $"{message} Card information is unavailable. Use the Card Reader tab for recovery.";
+            SetCardStatus($"{message} Card information is unavailable. Use the Card Reader tab for recovery.");
             SetBusy(busy);
         }
     }
@@ -125,7 +167,6 @@ public sealed partial class MainWindow
         deviceEventVersion++;
         BackupPanel.Browser.Visibility = Visibility.Collapsed;
         if (detachingReader || ownershipUncertain) return;
-        BackupPanel.CardStatusText.Text = "Reader change detected; updating card information...";
         if (monitorHealthy && (cardRefreshTask is null || cardRefreshTask.IsCompleted))
             cardRefreshTask = RefreshCardFromEventsAsync();
     }
@@ -150,9 +191,9 @@ public sealed partial class MainWindow
                 await ReloadCardPageAsync();
                 if (detachingReader || !monitorHealthy || ownershipUncertain || version != deviceEventVersion) continue;
                 BackupPanel.Browser.Visibility = Visibility.Visible;
-                BackupPanel.CardStatusText.Text = result.Mounted
-                    ? "Reader attached. A filesystem is mounted; it must be unmounted before detaching."
-                    : "Reader attached. Card information updates when Linux reports a change.";
+                SetCardStatus(result.Mounted
+                    ? "A filesystem is mounted; it must be unmounted before detaching."
+                    : null, InfoBarSeverity.Warning);
                 return;
             }
             catch (Exception ex) when (IsCardError(ex))
@@ -161,8 +202,8 @@ public sealed partial class MainWindow
                 if (!detachingReader && monitorHealthy && !ownershipUncertain)
                 {
                     BackupPanel.Browser.Visibility = Visibility.Collapsed;
-                    BackupPanel.CardStatusText.Text = $"Could not update card information: {ex.Message} " +
-                        "Card information is unavailable. Detach when safe or use the Card Reader tab for recovery.";
+                    SetCardStatus($"Could not update card information: {ex.Message} " +
+                        "Card information is unavailable. Detach when safe or use the Card Reader tab for recovery.");
                 }
                 return;
             }
@@ -190,13 +231,13 @@ public sealed partial class MainWindow
         detachingReader = true;
         deviceEventVersion++;
         BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        SetCardStatus(null);
         try
         {
             if (cardRefreshTask is not null) await cardRefreshTask;
             var state = await usbDeviceService.GetReaderBindingStateAsync(reader.BusId, reader.VidPid);
             if (state is ReaderBindingState.ForceBound or ReaderBindingState.Shared)
             {
-                BackupPanel.CardStatusText.Text = "Reader was already detached.";
                 await ReleaseOwnedReaderAsync();
                 return true;
             }
@@ -205,7 +246,6 @@ public sealed partial class MainWindow
             if (!monitorHealthy || ownershipUncertain || reader.UsbAddress is null)
                 throw new InvalidOperationException("The original Linux connection or device monitor cannot be verified.");
             var version = deviceEventVersion;
-            BackupPanel.CardStatusText.Text = "Checking the reader before detaching...";
             using var client = CreateCardClient();
             var result = await InspectReaderAsync(client, reader);
             if (result.Mounted)
@@ -213,14 +253,13 @@ public sealed partial class MainWindow
             if (!monitorHealthy || version != deviceEventVersion)
                 throw new InvalidOperationException("The reader changed while checking whether it was safe to detach. Try again.");
             await usbDeviceService.DetachReaderAsync(reader.BusId, reader.VidPid);
-            BackupPanel.CardStatusText.Text = "Reader detached.";
             await ReleaseOwnedReaderAsync();
             return true;
         }
         catch (Exception ex) when (IsCardError(ex))
         {
-            BackupPanel.CardStatusText.Text = $"Could not safely detach the reader: {ex.Message} " +
-                "The app remains open; use the Card Reader tab for recovery if needed.";
+            SetCardStatus($"Could not safely detach the reader: {ex.Message} " +
+                "The app remains open; use the Card Reader tab for recovery if needed.");
             return false;
         }
         finally
@@ -243,8 +282,15 @@ public sealed partial class MainWindow
         catch (Exception ex) when (IsCardError(ex))
         {
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
-            BackupPanel.CardStatusText.Text = $"Attachment tracking ended, but cleanup failed: {ex.Message}";
+            SetCardStatus($"Attachment tracking ended, but cleanup failed: {ex.Message}");
         }
+    }
+
+    private void SetCardStatus(string? message, InfoBarSeverity severity = InfoBarSeverity.Error)
+    {
+        BackupPanel.CardStatus.Message = message ?? string.Empty;
+        BackupPanel.CardStatus.Severity = severity;
+        BackupPanel.CardStatus.IsOpen = message is not null;
     }
 
     private async Task StopDeviceMonitorAsync()

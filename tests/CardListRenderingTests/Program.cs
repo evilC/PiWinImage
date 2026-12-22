@@ -1,0 +1,61 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using PiWinImage.Linux;
+using PiWinImage.Linux.Components.Pages;
+
+var empty = Disk("sda", 0);
+var first = Disk("sdb", 32L * 1024 * 1024 * 1024,
+    [Partition("sdb1", 8L * 1024 * 1024 * 1024, "boot", "vfat", "1234-ABCD")]);
+var second = Disk("sdc", 16L * 1024 * 1024 * 1024);
+
+var noCards = await RenderAsync([empty]);
+if (!noCards.Contains("No cards detected.") || noCards.Contains("type=\"radio\""))
+    throw new Exception("Empty slots must not be selectable.");
+
+var single = await RenderAsync([empty, first]);
+var singleRadios = Regex.Matches(single, "<input\\b[^>]*>");
+if (singleRadios.Count != 1 || !singleRadios[0].Value.Contains("checked") ||
+    !single.Contains("Slot 2") || single.Contains("Slot 1"))
+    throw new Exception("The only populated slot must be selected and retain its slot number.");
+if (!single.Contains("Capacity: 32 GiB; partition table: dos") ||
+    !single.Contains("8 GiB") || single.Contains("bytes"))
+    throw new Exception("Sizes must be displayed in GiB without byte counts.");
+var headers = new[] { "<th>Label</th>", "<th>Filesystem</th>", "<th>Size</th>", "<th>UUID</th>" };
+var positions = headers.Select(header => single.IndexOf(header, StringComparison.Ordinal)).ToArray();
+if (positions.Any(index => index < 0) || !positions.SequenceEqual(positions.Order()))
+    throw new Exception("Partition columns are missing or out of order.");
+var visibleText = Regex.Replace(single, "<[^>]*>", "");
+if (visibleText.Contains("sdb") || !visibleText.Contains("boot") || !visibleText.Contains("1234-ABCD"))
+    throw new Exception("Partition identifiers must be hidden while card metadata remains visible.");
+
+var multiple = await RenderAsync([empty, first, second]);
+var radios = Regex.Matches(multiple, "<input\\b[^>]*>");
+if (radios.Count != 2 || radios.Any(radio => radio.Value.Contains("checked")) ||
+    radios.Any(radio => !radio.Value.Contains("name=\"selected-card\"")) ||
+    !multiple.Contains("Slot 2") || !multiple.Contains("Slot 3"))
+    throw new Exception("Multiple populated slots must form an unselected radio group.");
+if (!multiple.Contains("No partitions reported.") || !multiple.Contains("16 GiB"))
+    throw new Exception("Unpartitioned cards must still show their information.");
+
+Console.WriteLine("Card list rendering tests passed.");
+
+static BlockDevice Disk(string name, long size, List<BlockDevice>? children = null) =>
+    new(name, "/dev/" + name, size, "disk", null, null, null, "dos", "MassStorageClass", [null], children);
+
+static BlockDevice Partition(string name, long size, string label, string fsType, string uuid) =>
+    new(name, "/dev/" + name, size, "part", fsType, label, uuid, null, null, [null], null);
+
+static async Task<string> RenderAsync(IReadOnlyList<BlockDevice> devices)
+{
+    using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+    await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+    return await renderer.Dispatcher.InvokeAsync(async () =>
+    {
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { ["Devices"] = devices });
+        var output = await renderer.RenderComponentAsync<CardList>(parameters);
+        return output.ToHtmlString();
+    });
+}

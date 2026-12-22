@@ -1,0 +1,40 @@
+@if (!Devices.Any(device => device.Size > 0))
+{
+    <p>No cards detected.</p>
+}
+else
+{
+    var singleCard = Devices.Count(device => device.Size > 0) == 1;
+    @for (var index = 0; index < Devices.Count; index++)
+    {
+        var device = Devices[index];
+        if (device.Size <= 0) continue;
+
+        <section class="card">
+            <label class="card-slot">
+                <input type="radio" name="selected-card" value="@device.Path" checked="@singleCard" />
+                Slot @(index + 1)
+            </label>
+            <p class="card-summary">Capacity: @FormatSize(device.Size); partition table: @(device.PtType ?? "Unknown")</p>
+            @if (device.Children is not { Count: > 0 })
+            {
+                <p>No partitions reported.</p>
+            }
+            <table class="card-table">
+                <thead><tr><th>Label</th><th>Filesystem</th><th>Size</th><th>UUID</th></tr></thead>
+                <tbody>
+                @foreach (var partition in device.Children is { Count: > 0 } children ? children : [device])
+                {
+                    <tr><td>@(partition.Label ?? "-")</td><td>@(partition.FsType ?? "Unknown")</td><td>@FormatSize(partition.Size)</td><td>@(partition.Uuid ?? "-")</td></tr>
+                }
+                </tbody>
+            </table>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public IReadOnlyList<BlockDevice> Devices { get; set; } = [];
+
+    private static string FormatSize(long size) => $"{size / 1073741824.0:0.##} GiB";
+}

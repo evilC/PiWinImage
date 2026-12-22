@@ -14,6 +14,23 @@ if (string.IsNullOrWhiteSpace(token))
     return 1;
 }
 
+if (!OperatingSystem.IsLinux())
+{
+    Console.Error.WriteLine("The Linux service must run in WSL.");
+    return 1;
+}
+if (args is ["--start-service"])
+{
+    await ServiceInstance.StartServiceAsync(CancellationToken.None);
+    return 1;
+}
+if (args is not ["--serve", var startupLock, var runningLock])
+{
+    Console.Error.WriteLine("Start the Linux service from the Windows host.");
+    return 1;
+}
+using var instance = ServiceInstance.AcceptInheritedLocks(startupLock, runningLock);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
 builder.Services.AddRazorComponents();
@@ -107,7 +124,28 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>();
 
 await app.StartAsync();
+_ = WatchHostAsync(app.Lifetime);
 var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
+Console.WriteLine($"PIWINIMAGE_PROCESS:{Environment.ProcessId}");
 Console.WriteLine($"PIWINIMAGE_READY:{new Uri(addresses.Addresses.Single()).Port}");
 await app.WaitForShutdownAsync();
 return 0;
+
+static async Task WatchHostAsync(IHostApplicationLifetime lifetime)
+{
+    try
+    {
+        var buffer = new byte[1];
+        using var input = Console.OpenStandardInput();
+        while (await input.ReadAsync(buffer, lifetime.ApplicationStopping) != 0) { }
+    }
+    catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested)
+    {
+        return;
+    }
+    catch (IOException ex)
+    {
+        Console.Error.WriteLine($"Lost the Windows host connection: {ex.Message}");
+    }
+    if (!lifetime.ApplicationStopping.IsCancellationRequested) lifetime.StopApplication();
+}

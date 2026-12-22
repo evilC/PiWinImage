@@ -41,6 +41,9 @@ try
     var result = await inspection.InspectAsync(new("21C4:B060", before), CancellationToken.None);
     if (result.Mounted || result.UsbAddress != "1:2" || inspection.Snapshot is not null)
         throw new Exception("Unmounted results must remain unpublished until detach succeeds.");
+    var attached = await inspection.InspectAsync(new("21C4:B060", []), CancellationToken.None);
+    if (attached.ReaderPath != result.ReaderPath || attached.UsbAddress != result.UsbAddress)
+        throw new Exception("An already attached reader must be identifiable without a pre-attach baseline.");
     inspection.Publish();
     var cards = inspection.Snapshot?.Devices;
     if (cards is not { Count: 2 } || cards[0].PtType != "dos" ||

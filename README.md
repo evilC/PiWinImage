@@ -52,17 +52,19 @@ emit events for every swap. The displayed information is a snapshot, not proof
 of a card's identity. Filesystem details may be unknown if the Linux user lacks
 device read permission. The app does not mount or write to cards. WSL and other
 software may access an attached device, which is visible across WSL 2 instances.
+Choose a card when multiple slots contain cards; a single card is selected
+automatically. Selection resets when the display is refreshed; imaging operations
+are not implemented yet.
 
-**Detach** rechecks the reader and refuses to detach if a filesystem is reported
-mounted in the service's Linux mount namespace or its connection cannot be verified.
-The app also tries this before disconnecting
-the service or closing, and stays open if it cannot safely detach. It does not
-adopt an already-attached reader. The **Card Reader** tab offers a
-confirmation-protected recovery action for unexpected attachments; forcing
-detach can interrupt other processes and cause data loss. If the reader's state
-cannot be verified, attachment tracking can instead be released explicitly,
-leaving the reader potentially attached. There is no OS-enforced exclusive
-ownership, so external attachment changes or I/O can still race with checks.
+The configured reader is left attached when the service disconnects or the app
+closes. On reconnect, the app assumes that the same attached Bus ID and VID/PID
+belong to it, but verifies the Linux reader mapping; ambiguous matches are
+rejected. **Detach** rechecks the reader and refuses to detach if a filesystem
+is reported mounted in the service's Linux mount namespace or its connection
+cannot be verified. The **Card Reader** tab offers a confirmation-protected
+recovery action; forcing detach can interrupt other processes and cause data
+loss. There is no OS-enforced exclusive reader ownership, so external
+attachment changes or I/O can still race with checks.
 
 USB reader discovery and binding require usbipd-win to be installed. Binding
 is a system-level operation; the app asks for administrator approval only when
@@ -75,15 +77,22 @@ At startup, the reader state is checked in parallel with WSL discovery and
 auto-connect.
 
 The Linux publish lives on Windows storage in `artifacts`, not in the WSL
-virtual disk. No backups or large staging files are created by the prototype.
+virtual disk. No backups are created by the prototype.
 Build and publish output can be regenerated and is not committed.
+Each connection uses a separate temporary copy of the Linux publish so WSL
+cannot reuse an older mapped assembly. The copy is removed after a clean
+shutdown; a forced stop can leave it under `%TEMP%\PiWinImage`.
+Starting a service stops any existing PiWinImage service in the selected WSL
+instance and waits for it to exit. Per-instance locks prevent concurrent
+startups from leaving multiple services running. The Linux service also watches
+its Windows host connection and exits when that connection closes.
 
 ## Development
 
 Open the repository in Windows VS Code and press **F5** with the **Windows
 host** launch configuration selected. It builds the Windows host, publishes the
 Linux app to the Windows `artifacts` folder, and starts the Windows debugger.
-The host runs the published Linux executable in the selected instance.
+The host runs a temporary copy of the published Linux executable in the selected instance.
 Single-window remote debugging of the Linux process is still to be configured
 and verified.
 
@@ -95,6 +104,13 @@ To run the Linux service smoke test against an existing WSL instance:
 
 It uses an isolated process with an empty `PATH` to check missing-dependency
 reporting and local-service access controls; it does not install software.
+
+To test service replacement, singleton locking, and host-disconnect cleanup
+without changing the reader:
+
+```powershell
+.\tests\Smoke-LinuxInstance.ps1 -Distro Ubuntu
+```
 
 To test device event parsing and monitor failures without a reader:
 

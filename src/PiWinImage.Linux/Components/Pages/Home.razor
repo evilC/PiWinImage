@@ -1,49 +1,13 @@
-﻿@page "/"
+@page "/"
 @inject PiWinImage.Linux.CardInspection Inspection
 
 <PageTitle>PiWinImage</PageTitle>
 
-<h1>Card information</h1>
-<p>Card information updates when Linux reports a reader or card change. Events depend on the reader and driver.</p>
-
 @if (Inspection.Snapshot is not { } snapshot)
 {
-    <p>No card information yet. Attach the reader in the Windows host.</p>
+    <p>Attach to show card information</p>
 }
 else
 {
-    <p>Inspected at @snapshot.InspectedAt.ToString("g").</p>
-    @foreach (var device in snapshot.Devices)
-    {
-        <h3>@(string.IsNullOrWhiteSpace(device.Model) ? device.Name : device.Model.Trim()) (@device.Name)</h3>
-        @if (device.Size == 0)
-        {
-            <p>No card detected in this slot.</p>
-        }
-        else
-        {
-            <p>Capacity: @FormatSize(device.Size); partition table: @(device.PtType ?? "Unknown")</p>
-            @if (device.Children is { Count: > 0 })
-            {
-                <table>
-                    <thead><tr><th>Partition</th><th>Size</th><th>Filesystem</th><th>Label</th><th>UUID</th></tr></thead>
-                    <tbody>
-                    @foreach (var partition in device.Children)
-                    {
-                        <tr><td>@partition.Name</td><td>@FormatSize(partition.Size)</td><td>@(partition.FsType ?? "Unknown")</td><td>@(partition.Label ?? "-")</td><td>@(partition.Uuid ?? "-")</td></tr>
-                    }
-                    </tbody>
-                </table>
-            }
-            else
-            {
-                <p>No partitions reported. Filesystem: @(device.FsType ?? "Unknown").</p>
-            }
-        }
-    }
-    <p>Filesystem metadata may be unavailable if the Linux user lacks permission to read the device.</p>
-}
-
-@code {
-    private static string FormatSize(long size) => $"{size / 1073741824.0:0.##} GiB ({size:N0} bytes)";
+    <CardList Devices="snapshot.Devices" />
 }

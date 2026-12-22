@@ -1,12 +1,27 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^[A-Za-z0-9._-]+$')]
-    [string]$Distro
+    [string]$Distro,
+    [string]$BinaryPath = (Join-Path $PSScriptRoot '..\artifacts\linux-x64\PiWinImage.Linux')
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
-$binary = (Resolve-Path (Join-Path $PSScriptRoot '..\artifacts\linux-x64\PiWinImage.Linux')).Path
+$publishedBinary = (Resolve-Path -LiteralPath $BinaryPath).Path
+$smokeDirectory = Join-Path ([IO.Path]::GetTempPath()) ("piwinimage-smoke-" + [Guid]::NewGuid().ToString('N'))
+try {
+    Copy-Item -LiteralPath ([IO.Path]::GetDirectoryName($publishedBinary)) -Destination $smokeDirectory -Recurse
+}
+catch {
+    if (Test-Path -LiteralPath $smokeDirectory) { Remove-Item -LiteralPath $smokeDirectory -Recurse -Force }
+    throw
+}
+$binary = Join-Path $smokeDirectory ([IO.Path]::GetFileName($publishedBinary))
+$coordinator = Join-Path $smokeDirectory 'PiWinImage.Start'
+Copy-Item -LiteralPath $binary -Destination $coordinator
+$testHome = '/tmp/piwinimage-smoke-' + [Guid]::NewGuid().ToString('N')
+wsl.exe -d $Distro -- mkdir -p $testHome
+if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated Linux test directory.' }
 $token = [Guid]::NewGuid().ToString('N')
 $info = [Diagnostics.ProcessStartInfo]::new()
 $info.FileName = 'wsl.exe'
@@ -17,10 +32,20 @@ $info.RedirectStandardInput = $true
 $info.RedirectStandardOutput = $true
 $info.RedirectStandardError = $true
 $info.EnvironmentVariables['PIWINIMAGE_LINUX_APP'] = $binary
+$info.EnvironmentVariables['PIWINIMAGE_COORDINATOR'] = $coordinator
+$info.EnvironmentVariables['PIWINIMAGE_PUBLISHED_APP'] = $binary
+$info.EnvironmentVariables['PIWINIMAGE_DEPLOYMENT_ROOT'] = $smokeDirectory
+$info.EnvironmentVariables['PIWINIMAGE_TEST_HOME'] = $testHome
 $info.EnvironmentVariables['PIWINIMAGE_TOKEN'] = $token
 $wslEnv = $info.EnvironmentVariables['WSLENV']
-$info.EnvironmentVariables['WSLENV'] = "$wslEnv`:PIWINIMAGE_LINUX_APP/p:PIWINIMAGE_TOKEN".TrimStart(':')
-$process = [Diagnostics.Process]::Start($info)
+$info.EnvironmentVariables['WSLENV'] = "$wslEnv`:PIWINIMAGE_LINUX_APP/p:PIWINIMAGE_COORDINATOR/p:PIWINIMAGE_PUBLISHED_APP/p:PIWINIMAGE_DEPLOYMENT_ROOT/p:PIWINIMAGE_TEST_HOME:PIWINIMAGE_TOKEN".TrimStart(':')
+try {
+    $process = [Diagnostics.Process]::Start($info)
+}
+catch {
+    Remove-Item -LiteralPath $smokeDirectory -Recurse -Force
+    throw
+}
 $client = [Net.Http.HttpClient]::new()
 $client.Timeout = [TimeSpan]::FromSeconds(2)
 $port = 0
@@ -28,8 +53,8 @@ $serviceOutput = $null
 $testPassed = $false
 
 try {
-    $process.StandardInput.Write("PATH=/nonexistent exec `"`$PIWINIMAGE_LINUX_APP`"`n")
-    $process.StandardInput.Close()
+    $process.StandardInput.Write("HOME=`"`$PIWINIMAGE_TEST_HOME`" PATH=/nonexistent exec `"`$PIWINIMAGE_COORDINATOR`" --start-service`n")
+    $process.StandardInput.Flush()
     $errorOutput = $process.StandardError.ReadToEndAsync()
     $outputLines = [Collections.Generic.List[string]]::new()
     while ($true) {
@@ -78,8 +103,10 @@ try {
         if ([int]$response.StatusCode -ne 200) { throw 'Browser token exchange failed.' }
         $cardHtml = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
         $response.Dispose()
-        if ($cardHtml -notmatch 'Card information' -or $cardHtml -match 'Linux prerequisites') {
-            throw 'The main page must show card information without the prerequisite list.'
+        if ($cardHtml -notmatch 'Attach to show card information' -or
+            $cardHtml -match '<h1>Card information</h1>|Card information updates when Linux reports|Linux prerequisites') {
+            $paragraphs = [regex]::Matches($cardHtml, '<p>[^<]*</p>') | ForEach-Object { $_.Value }
+            throw "Unexpected main page. Paragraphs: $($paragraphs -join ' ')"
         }
         $response = $browser.GetAsync("$base/connect?token=$token&view=prerequisites").GetAwaiter().GetResult()
         if ([int]$response.StatusCode -ne 200 -or $response.RequestMessage.RequestUri.AbsolutePath -ne '/prerequisites') {
@@ -151,4 +178,12 @@ finally {
     }
     $process.Dispose()
     $client.Dispose()
+    wsl.exe -d $Distro -- rm -f "$testHome/.cache/piwinimage/startup.lock" "$testHome/.cache/piwinimage/running.lock"
+    wsl.exe -d $Distro -- test -d "$testHome/.aspnet/DataProtection-Keys"
+    if ($LASTEXITCODE -eq 0) {
+        wsl.exe -d $Distro -- find "$testHome/.aspnet/DataProtection-Keys" -maxdepth 1 -type f -delete
+        wsl.exe -d $Distro -- rmdir "$testHome/.aspnet/DataProtection-Keys" "$testHome/.aspnet"
+    }
+    wsl.exe -d $Distro -- rmdir "$testHome/.cache/piwinimage" "$testHome/.cache" $testHome
+    Remove-Item -LiteralPath $smokeDirectory -Recurse -Force
 }

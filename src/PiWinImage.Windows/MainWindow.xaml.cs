@@ -9,6 +9,7 @@ namespace PiWinImage.Windows;
 public sealed partial class MainWindow : Window
 {
     private Process? service;
+    private LinuxServiceDeployment? linuxDeployment;
     private string? connectedDistro;
     private string? token;
     private int port;
@@ -187,11 +188,11 @@ public sealed partial class MainWindow : Window
         }
         closing = true;
         SetBusy(true);
-        if (!await TryDetachOwnedReaderAsync())
+        if (!await TryStopReaderMonitoringAsync())
         {
             closing = false;
             SetBusy(false);
-            WindowStatusText.Text = "The reader could not be safely detached. See Backup / Restore or Card Reader.";
+            WindowStatusText.Text = "Reader monitoring could not be stopped. See Backup / Restore.";
             WindowStatusText.Visibility = Visibility.Visible;
             return;
         }

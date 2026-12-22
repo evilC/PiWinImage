@@ -8,15 +8,11 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Button x:Name="AttachReaderButton" x:FieldModifier="internal" Content="Attach" IsEnabled="False" />
-            <TextBlock x:Name="CardStatusText" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" />
-        </Grid>
-        <TextBlock x:Name="CardRequirementsText" x:FieldModifier="internal" Grid.Row="1" TextWrapping="Wrap" />
+        <Button x:Name="AttachReaderButton" x:FieldModifier="internal" Content="Attach" IsEnabled="False" HorizontalAlignment="Stretch" />
+        <StackPanel Grid.Row="1" Spacing="8">
+            <InfoBar x:Name="CardStatus" x:FieldModifier="internal" IsOpen="False" IsClosable="False" />
+            <TextBlock x:Name="CardRequirementsText" x:FieldModifier="internal" TextWrapping="Wrap" />
+        </StackPanel>
         <WebView2 x:Name="Browser" x:FieldModifier="internal" Grid.Row="2" />
     </Grid>
 </UserControl>
