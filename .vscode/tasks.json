@@ -1,0 +1,33 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build solution",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/PiWinImage.slnx"],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "publish Linux",
+            "type": "process",
+            "command": "dotnet",
+            "args": [
+                "publish",
+                "${workspaceFolder}/src/PiWinImage.Linux/PiWinImage.Linux.csproj",
+                "--configuration", "Debug",
+                "--runtime", "linux-x64",
+                "--self-contained", "true",
+                "--output", "${workspaceFolder}/artifacts/linux-x64"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build",
+            "dependsOrder": "sequence",
+            "dependsOn": ["build solution", "publish Linux"],
+            "problemMatcher": [],
+            "group": "build"
+        }
+    ]
+}

@@ -1,0 +1,55 @@
+# PiWinImage
+
+A prototype Windows host and Linux UI for a Raspberry Pi SD-card imaging app.
+This is **not yet an imaging tool**: it only lists WSL 2 instances and checks
+Linux prerequisites. It does not install packages, attach USB devices, or read
+or write SD cards.
+
+## Run the prototype
+
+Requirements: Windows, WSL 2 with Ubuntu, the .NET 10 SDK, and the WebView2
+runtime. The published Linux app includes its own runtime; no .NET installation
+inside Ubuntu is needed. The current development publish targets x64.
+
+From the repository root in PowerShell:
+
+```powershell
+dotnet publish .\src\PiWinImage.Linux\PiWinImage.Linux.csproj --configuration Debug --runtime linux-x64 --self-contained true --output .\artifacts\linux-x64
+dotnet run --project .\src\PiWinImage.Windows\PiWinImage.Windows.csproj
+```
+
+Select an Ubuntu WSL 2 instance and click **Connect**. The Linux app runs as
+that instance's default user, serves the read-only UI on loopback, and is
+stopped when the Windows host closes or switches instance. A per-launch token
+protects the local service. This is a prototype, not a security boundary or a
+finished deployment design.
+
+The selected instance and optional **Connect automatically at startup** setting
+are saved in `%LOCALAPPDATA%\PiWinImage\settings.json`. If the saved instance
+is unavailable, select one manually; the app will not auto-connect to another.
+
+The Linux publish lives on Windows storage in `artifacts`, not in the WSL
+virtual disk. No backups or large staging files are created by the prototype.
+Build and publish output can be regenerated and is not committed.
+
+## Development
+
+Open the repository in Windows VS Code and press **F5** with the **Windows
+host** launch configuration selected. It builds the solution, publishes the
+Linux app to the Windows `artifacts` folder, and starts the Windows debugger.
+The host runs the published Linux executable in the selected instance.
+Single-window remote debugging of the Linux process is still to be configured
+and verified.
+
+To run the Linux service smoke test against an existing WSL instance:
+
+```powershell
+.\tests\Smoke-LinuxService.ps1 -Distro Ubuntu
+```
+
+It uses an isolated process with an empty `PATH` to check missing-dependency
+reporting and local-service access controls; it does not install software.
+
+The intended next steps are a fresh Ubuntu WSL 2 test instance, an opt-in
+dependency installer, and safe virtual-disk tests. Existing CLI backups are
+intended to be supported, but backup and restore are not implemented yet.

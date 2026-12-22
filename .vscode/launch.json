@@ -1,0 +1,13 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Windows host",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build",
+            "program": "${workspaceFolder}/src/PiWinImage.Windows/bin/Debug/net10.0-windows/PiWinImage.Windows.exe",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}
