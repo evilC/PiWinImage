@@ -1,14 +1,11 @@
 ﻿@page "/"
-@inject PiWinImage.Linux.PrerequisiteReport Report
 @inject PiWinImage.Linux.CardInspection Inspection
 
 <PageTitle>PiWinImage</PageTitle>
 
-<h1>PiWinImage</h1>
-<p>Connected to <strong>@Report.OperatingSystem</strong>.</p>
+<h1>Card information</h1>
 <p>Card information is a snapshot from the last inspection. Inspect again after changing a card.</p>
 
-<h2>Card information</h2>
 @if (Inspection.Snapshot is not { } snapshot)
 {
     <p>No card information yet. Use <strong>Inspect card</strong> in the Windows host.</p>
@@ -46,15 +43,6 @@ else
     }
     <p>Filesystem metadata may be unavailable if the Linux user lacks permission to read the device.</p>
 }
-
-<h2>Linux prerequisites</h2>
-<ul>
-    @foreach (var tool in Report.Dependencies)
-    {
-        <li><code>@tool.Name</code>: @(tool.Available ? "Available" : "Missing")</li>
-    }
-</ul>
-<p>Refresh the page to recheck after installing tools.</p>
 
 @code {
     private static string FormatSize(long size) => $"{size / 1073741824.0:0.##} GiB ({size:N0} bytes)";

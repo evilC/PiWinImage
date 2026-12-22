@@ -2,94 +2,29 @@
     x:Class="PiWinImage.Windows.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:PiWinImage.Windows"
     Title="PiWinImage Prototype">
-    <Grid x:Name="RootGrid" Padding="12" RowSpacing="8">
+    <Grid x:Name="RootGrid" Padding="12,0,12,12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid ColumnSpacing="10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Border Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-            <TextBlock Grid.Column="1" Text="Card Reader" FontWeight="SemiBold" />
-            <Border Grid.Column="2" Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <TabView x:Name="MainTabs" IsAddTabButtonVisible="False"
+                 TabWidthMode="SizeToContent" SelectedIndex="0">
+            <TabViewItem Header="Backup / Restore" IsClosable="False" />
+            <TabViewItem Header="Card Reader" IsClosable="False" />
+            <TabViewItem Header="WSL Instance" IsClosable="False" />
+        </TabView>
+        <StackPanel Grid.Row="1">
+            <InfoBar x:Name="SettingsWarning" Margin="0,8,0,0" Severity="Warning" IsOpen="False" />
+            <TextBlock x:Name="WindowStatusText" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        </StackPanel>
+        <!-- Keep the WebView loaded while switching tabs. -->
+        <Grid Grid.Row="2" Margin="0,8,0,0">
+            <local:BackupRestoreView x:Name="BackupPanel" />
+            <local:CardReaderView x:Name="ReaderPanel" Visibility="Collapsed" />
+            <local:WslInstanceView x:Name="WslPanel" Visibility="Collapsed" />
         </Grid>
-        <Grid Grid.Row="1" RowSpacing="8" ColumnSpacing="8">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Selected reader:" VerticalAlignment="Center" />
-            <TextBlock x:Name="SelectedReaderText" Grid.Column="1" VerticalAlignment="Center" Text="None" TextWrapping="Wrap" />
-            <Button x:Name="IdentifyReaderButton" Grid.Column="2" Grid.ColumnSpan="2" HorizontalAlignment="Right"
-                    Content="Identify reader" Click="IdentifyReader_Click" />
-            <TextBlock Grid.Row="1" Text="State:" VerticalAlignment="Center" />
-            <TextBlock x:Name="ReaderStateText" Grid.Row="1" Grid.Column="1" Text="-" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <Button x:Name="ReaderBindingButton" Grid.Row="1" Grid.Column="2" Content="Bind" Click="ReaderBinding_Click" IsEnabled="False" />
-            <Button x:Name="DetachReaderButton" Grid.Row="1" Grid.Column="2" Content="Detach" Click="DetachReader_Click" Visibility="Collapsed" />
-            <Button x:Name="RefreshReaderButton" Grid.Row="1" Grid.Column="3" Content="Refresh" Click="RefreshReader_Click" />
-            <Grid Grid.Row="2" Grid.ColumnSpan="4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <FontIcon x:Name="ReaderWarningIcon" Glyph="&#xE7BA;" FontSize="16" Margin="0,0,6,0"
-                          Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed" />
-                <TextBlock x:Name="ReaderStatusText" Grid.Column="1" Text="Please select a reader" TextWrapping="Wrap" />
-            </Grid>
-        </Grid>
-        <Grid Grid.Row="2" ColumnSpacing="10" Margin="0,4,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Border Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-            <TextBlock Grid.Column="1" Text="WSL" FontWeight="SemiBold" />
-            <Border Grid.Column="2" Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-        </Grid>
-        <TextBlock Grid.Row="3" Text="Select an Ubuntu WSL 2 instance:" />
-        <Grid Grid.Row="4" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox x:Name="DistroPicker" HorizontalAlignment="Stretch" SelectionChanged="DistroPicker_SelectionChanged" />
-            <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Click="Refresh_Click" />
-            <Button x:Name="ConnectButton" Grid.Column="2" Content="Connect" Click="Connect_Click" />
-        </Grid>
-        <CheckBox x:Name="AutoConnectCheckBox" Grid.Row="5" Content="Connect automatically at startup"
-                  Checked="AutoConnectCheckBox_Changed" Unchecked="AutoConnectCheckBox_Changed" />
-        <InfoBar x:Name="SettingsWarning" Grid.Row="6" Severity="Warning" IsOpen="False" />
-        <TextBlock x:Name="StatusText" Grid.Row="7" Text="Finding WSL instances..." TextWrapping="Wrap" />
-        <Grid Grid.Row="8" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Button x:Name="InspectCardButton" Content="Inspect card" Click="InspectCard_Click" IsEnabled="False" />
-            <TextBlock x:Name="CardStatusText" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" />
-        </Grid>
-        <WebView2 x:Name="Browser" Grid.Row="9" />
     </Grid>
 </Window>

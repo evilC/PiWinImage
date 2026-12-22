@@ -19,7 +19,12 @@ dotnet build .\src\PiWinImage.Windows\PiWinImage.Windows.csproj -p:Platform=x64
 .\src\PiWinImage.Windows\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\PiWinImage.Windows.exe
 ```
 
-Select an Ubuntu WSL 2 instance and click **Connect**. The Linux app runs as
+The app opens on **Backup / Restore**, where card inspection and its results
+are available. Use **Card Reader** to set up the reader and **WSL Instance**
+to select and connect the Linux instance and view Linux prerequisites.
+Use **Refresh information** on that tab to recheck prerequisites.
+
+On **WSL Instance**, select an Ubuntu WSL 2 instance and click **Connect**. The Linux app runs as
 that instance's default user and serves the read-only UI on loopback. Click
 **Disconnect** to stop its service without closing the Windows host; to switch
 instances, disconnect, select another instance, and connect again. The service

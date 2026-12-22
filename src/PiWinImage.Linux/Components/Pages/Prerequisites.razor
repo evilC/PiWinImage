@@ -1,0 +1,15 @@
+@page "/prerequisites"
+@inject PiWinImage.Linux.PrerequisiteReport Report
+
+<PageTitle>WSL Instance</PageTitle>
+
+<p>Connected to <strong>@Report.OperatingSystem</strong>.</p>
+
+<h2>Linux prerequisites</h2>
+<ul>
+    @foreach (var tool in Report.Dependencies)
+    {
+        <li><code>@tool.Name</code>: @(tool.Available ? "Available" : "Missing")</li>
+    }
+</ul>
+<p>Use Refresh information to recheck after installing tools.</p>

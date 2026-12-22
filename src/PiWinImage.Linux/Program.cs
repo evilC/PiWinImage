@@ -46,7 +46,7 @@ app.Use(async (context, next) =>
             SameSite = SameSiteMode.Strict,
             IsEssential = true
         });
-        context.Response.Redirect("/");
+        context.Response.Redirect(context.Request.Query["view"] == "prerequisites" ? "/prerequisites" : "/");
         return;
     }
 

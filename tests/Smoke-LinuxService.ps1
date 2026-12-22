@@ -64,6 +64,10 @@ try {
     }
     $response.Dispose()
 
+    $response = $client.GetAsync("$base/prerequisites").GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -ne 401) { throw 'Unauthenticated prerequisites were not rejected with 401.' }
+    $response.Dispose()
+
     $response = $client.PostAsync("$base/shutdown", $null).GetAwaiter().GetResult()
     if ([int]$response.StatusCode -ne 401) { throw 'Unauthenticated shutdown was not rejected with 401.' }
     $response.Dispose()
@@ -72,7 +76,25 @@ try {
     try {
         $response = $browser.GetAsync("$base/connect?token=$token").GetAwaiter().GetResult()
         if ([int]$response.StatusCode -ne 200) { throw 'Browser token exchange failed.' }
+        $cardHtml = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
         $response.Dispose()
+        if ($cardHtml -notmatch 'Card information' -or $cardHtml -match 'Linux prerequisites') {
+            throw 'The main page must show card information without the prerequisite list.'
+        }
+        $response = $browser.GetAsync("$base/connect?token=$token&view=prerequisites").GetAwaiter().GetResult()
+        if ([int]$response.StatusCode -ne 200 -or $response.RequestMessage.RequestUri.AbsolutePath -ne '/prerequisites') {
+            throw 'Browser token exchange did not reach the prerequisites page.'
+        }
+        $prerequisiteHtml = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        $response.Dispose()
+        if ($prerequisiteHtml -notmatch 'Linux prerequisites' -or $prerequisiteHtml -match 'Card information') {
+            throw 'The prerequisites page must not show card information.'
+        }
+        foreach ($tool in @('partclone.ext4', 'partclone.vfat', 'zstd', 'sfdisk', 'lsblk', 'blkid')) {
+            if ($prerequisiteHtml -notmatch ([regex]::Escape($tool) + '</code>:\s*Missing')) {
+                throw "Expected $tool to be reported missing with an empty PATH."
+            }
+        }
         $response = $browser.GetAsync("$base/api/usb-devices").GetAwaiter().GetResult()
         if ([int]$response.StatusCode -ne 401) { throw 'Cookie-only USB discovery was not rejected.' }
         $response.Dispose()
@@ -84,13 +106,7 @@ try {
     $client.DefaultRequestHeaders.Add('X-PiWinImage-Token', $token)
     $response = $client.GetAsync("$base/").GetAwaiter().GetResult()
     if ([int]$response.StatusCode -ne 200) { throw "Authenticated request failed: $($response.StatusCode)" }
-    $html = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     $response.Dispose()
-    foreach ($tool in @('partclone.ext4', 'partclone.vfat', 'zstd', 'sfdisk', 'lsblk', 'blkid')) {
-        if ($html -notmatch ([regex]::Escape($tool) + '</code>:\s*Missing')) {
-            throw "Expected $tool to be reported missing with an empty PATH."
-        }
-    }
 
     $response = $client.GetAsync("$base/api/usb-devices").GetAwaiter().GetResult()
     if ([int]$response.StatusCode -ne 200) {

@@ -1,0 +1,22 @@
+<UserControl
+    x:Class="PiWinImage.Windows.BackupRestoreView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="InspectCardButton" x:FieldModifier="internal" Content="Inspect card" IsEnabled="False" />
+            <TextBlock x:Name="CardStatusText" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </Grid>
+        <TextBlock x:Name="CardRequirementsText" x:FieldModifier="internal" Grid.Row="1" TextWrapping="Wrap" />
+        <WebView2 x:Name="Browser" x:FieldModifier="internal" Grid.Row="2" />
+    </Grid>
+</UserControl>
