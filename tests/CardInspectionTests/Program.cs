@@ -14,6 +14,8 @@ try
     Directory.CreateDirectory(reader);
     File.WriteAllText(Path.Combine(reader, "idVendor"), "21c4\n");
     File.WriteAllText(Path.Combine(reader, "idProduct"), "b060\n");
+    File.WriteAllText(Path.Combine(reader, "busnum"), "1\n");
+    File.WriteAllText(Path.Combine(reader, "devnum"), "2\n");
     var disk = Path.Combine(reader, "1-1:1.0", "host0", "block", "sda");
     Directory.CreateDirectory(disk);
     Directory.CreateSymbolicLink(Path.Combine(block, "sda"), disk);
@@ -36,8 +38,8 @@ try
     var inspection = new CardInspection(usb, block, lsblk);
     var before = inspection.GetUsbDevices();
     Directory.CreateSymbolicLink(Path.Combine(usb, "1-1"), reader);
-    var mounted = await inspection.InspectAsync(new("21C4:B060", before), CancellationToken.None);
-    if (mounted || inspection.Snapshot is not null)
+    var result = await inspection.InspectAsync(new("21C4:B060", before), CancellationToken.None);
+    if (result.Mounted || result.UsbAddress != "1:2" || inspection.Snapshot is not null)
         throw new Exception("Unmounted results must remain unpublished until detach succeeds.");
     inspection.Publish();
     var cards = inspection.Snapshot?.Devices;
@@ -52,8 +54,41 @@ try
           *) printf '%s\n' '{"blockdevices":[{"name":"sda","path":"/dev/sda","size":1,"type":"disk","mountpoints":[null],"children":[{"name":"sda1","path":"/dev/sda1","size":1,"type":"part","mountpoints":["/mnt/card"]}]}]}' ;;
         esac
         """.Replace("\r\n", "\n"));
-    if (!await inspection.InspectAsync(new("21C4:B060", before), CancellationToken.None))
+    if (!(await inspection.InspectAsync(new("21C4:B060", before, result.UsbAddress), CancellationToken.None)).Mounted)
         throw new Exception("A mounted partition must be reported to the host.");
+    File.WriteAllText(Path.Combine(reader, "devnum"), "3\n");
+    try
+    {
+        await inspection.InspectAsync(new("21C4:B060", before, result.UsbAddress), CancellationToken.None);
+        throw new Exception("A reattached USB reader must not be accepted as the original connection.");
+    }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("USB connection changed")) { }
+    File.WriteAllText(Path.Combine(reader, "devnum"), "2\n");
+
+    var marker = Path.Combine(root, "scan-started");
+    File.WriteAllText(lsblk, $$"""
+        #!/bin/sh
+        touch '{{marker}}'
+        sleep 1
+        case "$*" in
+          */dev/sdb) printf '%s\n' '{"blockdevices":[{"name":"sdb","path":"/dev/sdb","size":0,"type":"disk","mountpoints":[null]}]}' ;;
+          *) printf '%s\n' '{"blockdevices":[{"name":"sda","path":"/dev/sda","size":1,"type":"disk","mountpoints":[null]}]}' ;;
+        esac
+        """.Replace("\r\n", "\n"));
+    var runningScan = inspection.InspectAsync(new("21C4:B060", before, result.UsbAddress), CancellationToken.None);
+    using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+    {
+        while (!File.Exists(marker)) await Task.Delay(50, timeout.Token);
+        File.WriteAllText(Path.Combine(reader, "devnum"), "3\n");
+    }
+    try
+    {
+        await runningScan;
+        throw new Exception("A USB connection change during inspection must invalidate the result.");
+    }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("changed while")) { }
+    File.WriteAllText(Path.Combine(reader, "devnum"), "2\n");
+
     inspection.Clear();
     if (inspection.Snapshot is not null) throw new Exception("Clear must discard the previous snapshot.");
     try { inspection.Publish(); throw new Exception("Cleared results must not be published."); }

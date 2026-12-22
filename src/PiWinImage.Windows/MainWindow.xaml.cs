@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         MainTabs.SelectionChanged += MainTabs_SelectionChanged;
-        BackupPanel.InspectCardButton.Click += InspectCard_Click;
+        BackupPanel.AttachReaderButton.Click += AttachReader_Click;
         ReaderPanel.IdentifyReaderButton.Click += IdentifyReader_Click;
         ReaderPanel.ReaderBindingButton.Click += ReaderBinding_Click;
         ReaderPanel.DetachReaderButton.Click += DetachReader_Click;
@@ -141,22 +141,28 @@ public sealed partial class MainWindow : Window
         ReaderPanel.IdentifyReaderButton.Visibility = !identifying && readerBindingState is (ReaderBindingState.Shared or ReaderBindingState.ForceBound or ReaderBindingState.Attached)
             ? Visibility.Collapsed
             : Visibility.Visible;
-        ReaderPanel.IdentifyReaderButton.IsEnabled = identifying || (!unavailable &&
+        ReaderPanel.IdentifyReaderButton.IsEnabled = identifying || (!unavailable && ownedReader is null &&
             (settings.ReaderBusId is null || settings.ReaderVidPid is null || readerBindingState != ReaderBindingState.Unknown));
         ReaderPanel.RefreshReaderButton.IsEnabled = !unavailable && settings.ReaderBusId is not null && settings.ReaderVidPid is not null;
-        ReaderPanel.ReaderBindingButton.IsEnabled = !unavailable && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared or ReaderBindingState.ForceBound);
+        ReaderPanel.ReaderBindingButton.IsEnabled = !unavailable && ownedReader is null && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared or ReaderBindingState.ForceBound);
         ReaderPanel.ReaderBindingButton.Visibility = readerBindingState == ReaderBindingState.Attached ? Visibility.Collapsed : Visibility.Visible;
-        ReaderPanel.DetachReaderButton.Visibility = readerBindingState == ReaderBindingState.Attached ? Visibility.Visible : Visibility.Collapsed;
+        ReaderPanel.DetachReaderButton.Visibility = readerBindingState == ReaderBindingState.Attached || ownedReader is not null
+            ? Visibility.Visible : Visibility.Collapsed;
+        ReaderPanel.DetachReaderButton.Content = readerBindingState == ReaderBindingState.Attached ? "Detach" : "Release attachment";
         ReaderPanel.DetachReaderButton.IsEnabled = !unavailable;
-        BackupPanel.InspectCardButton.IsEnabled = !unavailable && connectedDistro is not null && readerBindingState == ReaderBindingState.ForceBound;
+        BackupPanel.AttachReaderButton.Content = ownedReader is null ? "Attach" : "Detach";
+        BackupPanel.AttachReaderButton.IsEnabled = !unavailable && connectedDistro is not null &&
+            (ownedReader is not null || readerBindingState == ReaderBindingState.ForceBound);
         BackupPanel.CardRequirementsText.Text = starting
             ? "Checking reader and WSL instance..."
+            : ownedReader is not null
+                ? string.Empty
             : connectedDistro is null && readerBindingState != ReaderBindingState.ForceBound
-                ? "Set up the card reader and connect a WSL instance before inspecting a card."
+                ? "Set up the card reader and connect a WSL instance before attaching it."
                 : connectedDistro is null
-                    ? "Connect an instance on the WSL Instance tab before inspecting a card."
+                    ? "Connect an instance on the WSL Instance tab before attaching the reader."
                     : readerBindingState != ReaderBindingState.ForceBound
-                        ? "Check the Card Reader tab before inspecting a card."
+                        ? "Check the Card Reader tab before attaching the reader."
                         : string.Empty;
         BackupPanel.CardRequirementsText.Visibility = string.IsNullOrEmpty(BackupPanel.CardRequirementsText.Text)
             ? Visibility.Collapsed
@@ -180,6 +186,15 @@ public sealed partial class MainWindow : Window
             return;
         }
         closing = true;
+        SetBusy(true);
+        if (!await TryDetachOwnedReaderAsync())
+        {
+            closing = false;
+            SetBusy(false);
+            WindowStatusText.Text = "The reader could not be safely detached. See Backup / Restore or Card Reader.";
+            WindowStatusText.Visibility = Visibility.Visible;
+            return;
+        }
         await StopServiceAsync();
         Close();
     }

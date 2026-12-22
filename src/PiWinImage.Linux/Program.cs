@@ -92,8 +92,8 @@ app.MapPost("/api/card/inspect", async (HttpContext context, CardInspection insp
     if (!Matches(context.Request.Headers["X-PiWinImage-Token"].ToString())) return Results.Unauthorized();
     try
     {
-        var mounted = await inspection.InspectAsync(request, context.RequestAborted);
-        return Results.Ok(new CardInspectionResponse(mounted));
+        var result = await inspection.InspectAsync(request, context.RequestAborted);
+        return Results.Ok(result);
     }
     catch (ArgumentException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest); }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or

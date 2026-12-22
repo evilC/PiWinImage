@@ -13,7 +13,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Button x:Name="InspectCardButton" x:FieldModifier="internal" Content="Inspect card" IsEnabled="False" />
+            <Button x:Name="AttachReaderButton" x:FieldModifier="internal" Content="Attach" IsEnabled="False" />
             <TextBlock x:Name="CardStatusText" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" />
         </Grid>
         <TextBlock x:Name="CardRequirementsText" x:FieldModifier="internal" Grid.Row="1" TextWrapping="Wrap" />

@@ -96,6 +96,13 @@ public sealed partial class MainWindow
         SetBusy(true);
         try
         {
+            var wasAttachedByUs = ownedReader is not null;
+            if (!await TryDetachOwnedReaderAsync())
+            {
+                WslPanel.StatusText.Text = "Could not disconnect because the reader could not be safely detached. See Backup / Restore or Card Reader.";
+                return;
+            }
+            if (wasAttachedByUs) await RefreshReaderStateAsync();
             var distro = connectedDistro;
             var stoppedCleanly = await StopServiceAsync();
             if (browserInitialized)
@@ -144,6 +151,13 @@ public sealed partial class MainWindow
                 : $"{inherited}:PIWINIMAGE_LINUX_APP/p:PIWINIMAGE_TOKEN";
 
             service = Process.Start(info) ?? throw new InvalidOperationException("Could not start the Linux service.");
+            var startedService = service;
+            startedService.EnableRaisingEvents = true;
+            startedService.Exited += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (service != startedService || ownedReader is null) return;
+                DeviceMonitorFailed("The Linux service stopped unexpectedly.");
+            });
             await service.StandardInput.WriteAsync("exec \"$PIWINIMAGE_LINUX_APP\"\n");
             service.StandardInput.Close();
             var errorTask = service.StandardError.ReadToEndAsync();

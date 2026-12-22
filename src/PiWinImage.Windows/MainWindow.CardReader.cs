@@ -97,7 +97,9 @@ public sealed partial class MainWindow
             readerBindingState = await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid, cancellationToken);
             readerStateMessage = readerBindingState switch
             {
-                ReaderBindingState.Attached => "Reader is attached. Detach it before restoring Windows access or inspecting a card.",
+                ReaderBindingState.Attached => ownedReader is null
+                    ? "Reader is already attached. Detach it before restoring Windows access or attaching it here."
+                    : "Reader is attached to WSL. Use Backup / Restore to detach it safely.",
                 ReaderBindingState.Missing => "Reader not found at this port.",
                 ReaderBindingState.DifferentDevice => "A different device is at this port; identify the reader again.",
                 ReaderBindingState.Unknown => "Unrecognized usbipd state.",
@@ -168,21 +170,39 @@ public sealed partial class MainWindow
     {
         if (settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid) return;
         SetBusy(true);
+        var recoveryStarted = false;
         try
         {
+            var releaseOnly = readerBindingState != ReaderBindingState.Attached && ownedReader is not null;
             var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = "Detach reader?",
-                Content = "The reader may be in use by another process or WSL instance. Detaching it may interrupt operations and cause data loss. Continue only if it is safe to detach.",
-                PrimaryButtonText = "Detach",
+                Title = releaseOnly ? "Release attachment tracking?" : "Detach reader?",
+                Content = releaseOnly
+                    ? "The reader's state could not be verified. This stops tracking it without detaching it; it may still be attached to WSL. Continue?"
+                    : "The reader may be in use by another process or WSL instance. Detaching it may interrupt operations and cause data loss. Continue only if it is safe to detach.",
+                PrimaryButtonText = releaseOnly ? "Release" : "Detach",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            SetReaderOperationMessage("Detaching reader...");
-            await usbDeviceService.DetachReaderAsync(busId, vidPid);
-            SetReaderOperationMessage(null);
+            detachingReader = true;
+            recoveryStarted = true;
+            deviceEventVersion++;
+            if (cardRefreshTask is not null) await cardRefreshTask;
+            if (!releaseOnly)
+            {
+                SetReaderOperationMessage("Detaching reader...");
+                await usbDeviceService.DetachReaderAsync(busId, vidPid);
+            }
+            if (ownedReader is not null)
+            {
+                BackupPanel.CardStatusText.Text = releaseOnly
+                    ? "Attachment tracking released; the reader may still be attached."
+                    : "Reader detached.";
+                await ReleaseOwnedReaderAsync();
+            }
+            SetReaderOperationMessage(releaseOnly ? "Attachment tracking released; the reader may still be attached." : null);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
         {
@@ -190,6 +210,8 @@ public sealed partial class MainWindow
         }
         finally
         {
+            detachingReader = false;
+            if (recoveryStarted && ownedReader is not null && monitorHealthy) QueueCardRefresh();
             await RefreshReaderStateAsync();
             SetBusy(false);
         }

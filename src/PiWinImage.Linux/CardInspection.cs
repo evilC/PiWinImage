@@ -45,7 +45,7 @@ public sealed class CardInspection
             .ToArray();
     }
 
-    public async Task<bool> InspectAsync(CardInspectionRequest request, CancellationToken cancellationToken)
+    public async Task<CardInspectionResponse> InspectAsync(CardInspectionRequest request, CancellationToken cancellationToken)
     {
         pending = null;
         var ids = request.VidPid?.Split(':') ?? [];
@@ -71,6 +71,10 @@ public sealed class CardInspection
         }
         if (readerPath is null)
             throw new InvalidOperationException("The attached reader did not appear in WSL, or its identity could not be verified.");
+
+        var usbAddress = ReadUsbAddress(readerPath);
+        if (request.UsbAddress is not null && request.UsbAddress != usbAddress)
+            throw new InvalidOperationException("The reader's USB connection changed since it was attached.");
 
         string[] disks = [];
         var stablePolls = 0;
@@ -99,10 +103,20 @@ public sealed class CardInspection
             result.AddRange(await ReadDiskAsync(disk, cancellationToken));
         }
         var finalReaders = FindNewReaders(before, ids[0], ids[1]);
-        if (finalReaders.Length != 1 || finalReaders[0] != readerPath)
+        if (finalReaders.Length != 1 || finalReaders[0] != readerPath || ReadUsbAddress(readerPath) != usbAddress)
             throw new InvalidOperationException("The matching USB readers changed while the card was being inspected.");
         pending = new CardSnapshot(DateTimeOffset.Now, result);
-        return result.Any(HasMounts);
+        return new CardInspectionResponse(result.Any(HasMounts), readerPath, usbAddress);
+    }
+
+    private static string ReadUsbAddress(string readerPath)
+    {
+        var bus = File.ReadAllText(Path.Combine(readerPath, "busnum")).Trim();
+        var device = File.ReadAllText(Path.Combine(readerPath, "devnum")).Trim();
+        if (!int.TryParse(bus, out var busNumber) || busNumber <= 0 ||
+            !int.TryParse(device, out var deviceNumber) || deviceNumber <= 0)
+            throw new InvalidOperationException("The reader's USB address could not be verified.");
+        return $"{busNumber}:{deviceNumber}";
     }
 
     private string?[] FindNewReaders(HashSet<string> before, string vendor, string product) =>
@@ -166,9 +180,9 @@ public sealed class CardInspection
 }
 
 /// <summary>Identifies the reader and the USB devices present before attachment.</summary>
-public sealed record CardInspectionRequest(string VidPid, string[] Before);
-/// <summary>Reports whether any inspected filesystem is mounted.</summary>
-public sealed record CardInspectionResponse(bool Mounted);
+public sealed record CardInspectionRequest(string VidPid, string[] Before, string? UsbAddress = null);
+/// <summary>Reports mount state and the Linux USB connection inspected.</summary>
+public sealed record CardInspectionResponse(bool Mounted, string ReaderPath, string UsbAddress);
 public sealed record CardSnapshot(DateTimeOffset InspectedAt, IReadOnlyList<BlockDevice> Devices);
 public sealed record BlockDeviceList([property: JsonPropertyName("blockdevices")] List<BlockDevice> BlockDevices);
 public sealed record BlockDevice(

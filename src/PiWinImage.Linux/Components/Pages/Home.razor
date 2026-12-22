@@ -4,15 +4,15 @@
 <PageTitle>PiWinImage</PageTitle>
 
 <h1>Card information</h1>
-<p>Card information is a snapshot from the last inspection. Inspect again after changing a card.</p>
+<p>Card information updates when Linux reports a reader or card change. Events depend on the reader and driver.</p>
 
 @if (Inspection.Snapshot is not { } snapshot)
 {
-    <p>No card information yet. Use <strong>Inspect card</strong> in the Windows host.</p>
+    <p>No card information yet. Attach the reader in the Windows host.</p>
 }
 else
 {
-    <p>Inspected at @snapshot.InspectedAt.ToString("g"). The reader was detached after inspection.</p>
+    <p>Inspected at @snapshot.InspectedAt.ToString("g").</p>
     @foreach (var device in snapshot.Devices)
     {
         <h3>@(string.IsNullOrWhiteSpace(device.Model) ? device.Name : device.Model.Trim()) (@device.Name)</h3>

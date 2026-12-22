@@ -44,20 +44,25 @@ Binding actions are unavailable if the state cannot be verified or the reader
 is attached. Identify another reader after restoring Windows access to the
 configured reader.
 
-With the reader force-bound and the Linux service connected, **Inspect card**
-temporarily attaches the reader, reads its disk and partition metadata using
-`lsblk`, and detaches it. Results include all detected reader slots and are a
-snapshot; inspect again after changing a card. Filesystem details may be
-unknown if the Linux user lacks device read permission. The app does not mount
-the cards or write to them, but WSL and other software may access an attached
-device. A WSL attachment is visible across WSL 2 instances.
+With the reader force-bound and the Linux service connected, **Attach** keeps
+the reader attached to WSL and displays all slots and their partition metadata
+using `lsblk`. Linux `udevadm` events trigger updates when a card or reader
+changes; there is no periodic polling, and some readers or drivers may not
+emit events for every swap. The displayed information is a snapshot, not proof
+of a card's identity. Filesystem details may be unknown if the Linux user lacks
+device read permission. The app does not mount or write to cards. WSL and other
+software may access an attached device, which is visible across WSL 2 instances.
 
-The app refuses to inspect an already-attached reader. If an inspection fails
-after attaching, or a mounted filesystem is detected, the reader may be left
-attached for safety. **Detach** is a recovery action for an attached reader and
-requires confirmation: it can interrupt other processes and cause data loss.
-There is no OS-enforced exclusive ownership, so external attachment changes or
-I/O can still race with inspection or detachment.
+**Detach** rechecks the reader and refuses to detach if a filesystem is reported
+mounted in the service's Linux mount namespace or its connection cannot be verified.
+The app also tries this before disconnecting
+the service or closing, and stays open if it cannot safely detach. It does not
+adopt an already-attached reader. The **Card Reader** tab offers a
+confirmation-protected recovery action for unexpected attachments; forcing
+detach can interrupt other processes and cause data loss. If the reader's state
+cannot be verified, attachment tracking can instead be released explicitly,
+leaving the reader potentially attached. There is no OS-enforced exclusive
+ownership, so external attachment changes or I/O can still race with checks.
 
 USB reader discovery and binding require usbipd-win to be installed. Binding
 is a system-level operation; the app asks for administrator approval only when
@@ -90,6 +95,16 @@ To run the Linux service smoke test against an existing WSL instance:
 
 It uses an isolated process with an empty `PATH` to check missing-dependency
 reporting and local-service access controls; it does not install software.
+
+To test device event parsing and monitor failures without a reader:
+
+```powershell
+dotnet run --project .\tests\DeviceMonitorTests\DeviceMonitorTests.csproj
+dotnet run --project .\tests\DeviceMonitorTests\DeviceMonitorTests.csproj -- --wsl Ubuntu
+```
+
+The second command also starts and stops a real WSL event monitor, without
+attaching or changing devices.
 
 The intended next steps are a fresh Ubuntu WSL 2 test instance, an opt-in
 dependency installer, and safe virtual-disk tests. Existing CLI backups are

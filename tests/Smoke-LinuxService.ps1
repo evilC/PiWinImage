@@ -90,7 +90,7 @@ try {
         if ($prerequisiteHtml -notmatch 'Linux prerequisites' -or $prerequisiteHtml -match 'Card information') {
             throw 'The prerequisites page must not show card information.'
         }
-        foreach ($tool in @('partclone.ext4', 'partclone.vfat', 'zstd', 'sfdisk', 'lsblk', 'blkid')) {
+        foreach ($tool in @('partclone.ext4', 'partclone.vfat', 'zstd', 'sfdisk', 'lsblk', 'blkid', 'udevadm')) {
             if ($prerequisiteHtml -notmatch ([regex]::Escape($tool) + '</code>:\s*Missing')) {
                 throw "Expected $tool to be reported missing with an empty PATH."
             }
