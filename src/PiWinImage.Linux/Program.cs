@@ -31,7 +31,11 @@ if (args is not ["--serve", var startupLock, var runningLock])
 }
 using var instance = ServiceInstance.AcceptInheritedLocks(startupLock, runningLock);
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
 builder.Services.AddRazorComponents();
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();

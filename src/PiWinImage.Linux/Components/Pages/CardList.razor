@@ -11,24 +11,24 @@ else
         if (device.Size <= 0) continue;
 
         <section class="card">
-            <label class="card-slot">
-                <input type="radio" name="selected-card" value="@device.Path" checked="@singleCard" />
-                Slot @(index + 1)
-            </label>
+            <label class="card-slot" for="card-slot-@index">Slot @(index + 1)</label>
             <p class="card-summary">Capacity: @FormatSize(device.Size); partition table: @(device.PtType ?? "Unknown")</p>
             @if (device.Children is not { Count: > 0 })
             {
                 <p>No partitions reported.</p>
             }
-            <table class="card-table">
-                <thead><tr><th>Label</th><th>Filesystem</th><th>Size</th><th>UUID</th></tr></thead>
-                <tbody>
-                @foreach (var partition in device.Children is { Count: > 0 } children ? children : [device])
-                {
-                    <tr><td>@(partition.Label ?? "-")</td><td>@(partition.FsType ?? "Unknown")</td><td>@FormatSize(partition.Size)</td><td>@(partition.Uuid ?? "-")</td></tr>
-                }
-                </tbody>
-            </table>
+            <div class="card-selection">
+                <input id="card-slot-@index" type="radio" name="selected-card" value="@device.Path" checked="@singleCard" />
+                <table class="card-table">
+                    <thead><tr><th>Label</th><th>Filesystem</th><th>Size</th><th>UUID</th></tr></thead>
+                    <tbody>
+                    @foreach (var partition in device.Children is { Count: > 0 } children ? children : [device])
+                    {
+                        <tr><td>@(partition.Label ?? "-")</td><td>@(partition.FsType ?? "Unknown")</td><td>@FormatSize(partition.Size)</td><td>@(partition.Uuid ?? "-")</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
         </section>
     }
 }

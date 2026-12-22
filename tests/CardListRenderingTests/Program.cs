@@ -20,6 +20,9 @@ var singleRadios = Regex.Matches(single, "<input\\b[^>]*>");
 if (singleRadios.Count != 1 || !singleRadios[0].Value.Contains("checked") ||
     !single.Contains("Slot 2") || single.Contains("Slot 1"))
     throw new Exception("The only populated slot must be selected and retain its slot number.");
+if (!single.Contains("for=\"card-slot-1\"") ||
+    !Regex.IsMatch(single, "<div class=\"card-selection\">\\s*<input\\b[^>]*id=\"card-slot-1\"[^>]*>\\s*<table class=\"card-table\">"))
+    throw new Exception("The slot label must identify the radio beside the card table.");
 if (!single.Contains("Capacity: 32 GiB; partition table: dos") ||
     !single.Contains("8 GiB") || single.Contains("bytes"))
     throw new Exception("Sizes must be displayed in GiB without byte counts.");

@@ -108,6 +108,14 @@ try {
             $paragraphs = [regex]::Matches($cardHtml, '<p>[^<]*</p>') | ForEach-Object { $_.Value }
             throw "Unexpected main page. Paragraphs: $($paragraphs -join ' ')"
         }
+        $styleLink = [regex]::Match($cardHtml, 'href="([^"]*app(?:\.[^"/]+)?\.css)"')
+        if (-not $styleLink.Success) { throw 'The card page did not reference its stylesheet.' }
+        $response = $browser.GetAsync("$base/$($styleLink.Groups[1].Value.TrimStart('/'))").GetAwaiter().GetResult()
+        $stylesheet = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        if ([int]$response.StatusCode -ne 200 -or $stylesheet -notmatch '(?s)\.card-table th,\s*\.card-table td\s*\{[^}]*border:\s*1px solid') {
+            throw "Card table borders are not available in the served stylesheet ($([int]$response.StatusCode))."
+        }
+        $response.Dispose()
         $response = $browser.GetAsync("$base/connect?token=$token&view=prerequisites").GetAwaiter().GetResult()
         if ([int]$response.StatusCode -ne 200 -or $response.RequestMessage.RequestUri.AbsolutePath -ne '/prerequisites') {
             throw 'Browser token exchange did not reach the prerequisites page.'
