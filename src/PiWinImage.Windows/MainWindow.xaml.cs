@@ -21,6 +21,10 @@ public sealed partial class MainWindow : Window
     private bool browserInitialized;
     private bool updatingSelection = true;
     private bool settingsWritable = true;
+    private ReaderBindingState readerBindingState = ReaderBindingState.Unknown;
+    private string? readerStateMessage;
+    private CancellationTokenSource? identifyReaderCancellation;
+    private readonly UsbDeviceService usbDeviceService = new();
     private AppSettings settings = new();
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PiWinImage", "settings.json");
@@ -37,6 +41,15 @@ public sealed partial class MainWindow : Window
     {
         LoadSettings();
         await RefreshDistrosAsync();
+        SetBusy(true);
+        try
+        {
+            await RefreshReaderStateAsync();
+        }
+        finally
+        {
+            SetBusy(false);
+        }
         if (!closing && settings.AutoConnect && DistroPicker.SelectedItem is string selected &&
             selected == settings.LastInstance)
             await ConnectAsync();
@@ -56,11 +69,12 @@ public sealed partial class MainWindow : Window
             settingsWritable = false;
             ShowSettingsWarning($"Could not load settings from {SettingsPath}: {ex.Message}. Settings will not be overwritten.");
         }
+        UpdateReaderControls();
     }
 
-    private void SaveSettings()
+    private bool SaveSettings()
     {
-        if (!settingsWritable) return;
+        if (!settingsWritable) return false;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
@@ -74,10 +88,13 @@ public sealed partial class MainWindow : Window
             {
                 if (File.Exists(tempPath)) File.Delete(tempPath);
             }
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            settingsWritable = false;
             ShowSettingsWarning($"Could not save settings to {SettingsPath}: {ex.Message}");
+            return false;
         }
     }
 
@@ -101,6 +118,129 @@ public sealed partial class MainWindow : Window
         settings.AutoConnect = AutoConnectCheckBox.IsChecked == true;
         if (DistroPicker.SelectedItem is string selected) settings.LastInstance = selected;
         SaveSettings();
+    }
+
+    private async void IdentifyReader_Click(object sender, RoutedEventArgs e)
+    {
+        if (identifyReaderCancellation is not null)
+        {
+            identifyReaderCancellation.Cancel();
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        identifyReaderCancellation = cancellation;
+        SetBusy(true);
+        try
+        {
+            var progress = new Progress<string>(message => StatusText.Text = message);
+            var identified = await usbDeviceService.IdentifyReaderAsync(cancellation.Token, progress);
+            settings.ReaderBusId = identified.BusId;
+            settings.ReaderVidPid = identified.VidPid;
+            settings.ReaderDescription = identified.Description;
+            var saved = SaveSettings();
+            await RefreshReaderStateAsync();
+            StatusText.Text = saved
+                ? $"Reader identified and saved at Bus ID {identified.BusId} ({identified.VidPid})."
+                : $"Reader identified at Bus ID {identified.BusId} ({identified.VidPid}), but the settings could not be saved.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Reader identification cancelled or timed out.";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"Could not identify the USB reader: {ex.Message}";
+        }
+        finally
+        {
+            identifyReaderCancellation = null;
+            SetBusy(false);
+        }
+    }
+
+    private async void RefreshReader_Click(object sender, RoutedEventArgs e)
+    {
+        SetBusy(true);
+        try
+        {
+            await RefreshReaderStateAsync();
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async Task RefreshReaderStateAsync()
+    {
+        readerBindingState = ReaderBindingState.Unknown;
+        readerStateMessage = null;
+        UpdateReaderControls();
+        if (settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid)
+            return;
+        try
+        {
+            readerBindingState = await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid);
+            readerStateMessage = readerBindingState switch
+            {
+                ReaderBindingState.NotShared => "Not shared.",
+                ReaderBindingState.Shared => "Shared with usbipd; Windows cannot use a force-bound reader.",
+                ReaderBindingState.Attached => "Attached; detach before restoring Windows access.",
+                ReaderBindingState.Missing => "Reader not found at this port.",
+                ReaderBindingState.DifferentDevice => "A different device is at this port; identify the reader again.",
+                _ => "Unrecognized usbipd state."
+            };
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
+        {
+            readerStateMessage = $"Could not check reader state: {ex.Message}";
+        }
+        finally
+        {
+            UpdateReaderControls();
+        }
+    }
+
+    private async void ReaderBinding_Click(object sender, RoutedEventArgs e)
+    {
+        if (settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid ||
+            readerBindingState is not (ReaderBindingState.NotShared or ReaderBindingState.Shared))
+        {
+            StatusText.Text = "Refresh the reader state before changing its binding.";
+            return;
+        }
+
+        var binding = readerBindingState == ReaderBindingState.NotShared;
+        SetBusy(true);
+        try
+        {
+            if (binding)
+            {
+                StatusText.Text = "Approve the administrator prompt to force-bind the reader.";
+                await usbDeviceService.ForceBindReaderAsync(busId, vidPid);
+                StatusText.Text = $"Reader at Bus ID {busId} is force-bound; Windows cannot use it. It is not yet attached to WSL.";
+            }
+            else
+            {
+                StatusText.Text = "Approve the administrator prompt to restore Windows access.";
+                await usbDeviceService.RestoreWindowsAccessAsync(busId, vidPid);
+                StatusText.Text = $"Windows access has been restored for the reader at Bus ID {busId}.";
+            }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            StatusText.Text = "Administrator approval was cancelled; reader binding was not changed.";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"Could not {(binding ? "force-bind the USB reader" : "restore Windows access")}: {ex.Message}";
+        }
+        finally
+        {
+            await RefreshReaderStateAsync();
+            SetBusy(false);
+        }
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshDistrosAsync();
@@ -347,6 +487,25 @@ public sealed partial class MainWindow : Window
         RefreshButton.IsEnabled = !value;
         ConnectButton.IsEnabled = !value;
         DistroPicker.IsEnabled = !value;
+        IdentifyReaderButton.IsEnabled = !value || identifyReaderCancellation is not null;
+        RefreshReaderButton.IsEnabled = !value && settings.ReaderBusId is not null && settings.ReaderVidPid is not null;
+        ReaderBindingButton.IsEnabled = !value && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared);
+        ReaderBindingButton.Content = readerBindingState switch
+        {
+            ReaderBindingState.NotShared => "Force-bind reader",
+            ReaderBindingState.Shared => "Restore Windows access",
+            ReaderBindingState.Attached => "Reader attached",
+            _ => "Reader state unknown"
+        };
+        IdentifyReaderButton.Content = identifyReaderCancellation is null ? "Identify reader" : "Cancel identification";
+    }
+
+    private void UpdateReaderControls()
+    {
+        ReaderStatusText.Text = settings.ReaderBusId is string busId && settings.ReaderVidPid is string vidPid
+            ? $"Configured port: {busId} ({vidPid}){(string.IsNullOrWhiteSpace(settings.ReaderDescription) ? string.Empty : $" - {settings.ReaderDescription}")}\n{readerStateMessage ?? "Checking reader state..."}"
+            : "No reader configured.";
+        SetBusy(busy);
     }
 
     private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -363,9 +522,4 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
-    public sealed class AppSettings
-    {
-        public string? LastInstance { get; set; }
-        public bool AutoConnect { get; set; }
-    }
 }

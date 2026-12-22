@@ -10,6 +10,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <TextBlock Text="Select an Ubuntu WSL 2 instance:" />
@@ -25,8 +27,21 @@
         </Grid>
         <CheckBox x:Name="AutoConnectCheckBox" Grid.Row="2" Content="Connect automatically at startup"
                   Checked="AutoConnectCheckBox_Changed" Unchecked="AutoConnectCheckBox_Changed" />
-        <InfoBar x:Name="SettingsWarning" Grid.Row="3" Severity="Warning" IsOpen="False" />
-        <TextBlock x:Name="StatusText" Grid.Row="4" Text="Finding WSL instances..." TextWrapping="Wrap" />
-        <WebView2 x:Name="Browser" Grid.Row="5" />
+        <TextBlock Grid.Row="3" Text="USB card reader" />
+        <Grid Grid.Row="4" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="ReaderStatusText" VerticalAlignment="Center" Text="No reader configured." TextWrapping="Wrap" />
+            <Button x:Name="IdentifyReaderButton" Grid.Column="1" Content="Identify reader" Click="IdentifyReader_Click" />
+            <Button x:Name="RefreshReaderButton" Grid.Column="2" Content="Refresh" Click="RefreshReader_Click" />
+            <Button x:Name="ReaderBindingButton" Grid.Column="3" Content="Reader state unknown" Click="ReaderBinding_Click" IsEnabled="False" />
+        </Grid>
+        <InfoBar x:Name="SettingsWarning" Grid.Row="5" Severity="Warning" IsOpen="False" />
+        <TextBlock x:Name="StatusText" Grid.Row="6" Text="Finding WSL instances..." TextWrapping="Wrap" />
+        <WebView2 x:Name="Browser" Grid.Row="7" />
     </Grid>
 </Window>
