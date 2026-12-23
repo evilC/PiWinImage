@@ -156,20 +156,12 @@ public sealed partial class MainWindow
             var parent = SelectedBackupLocationPath();
             if (parent is not null && !Directory.Exists(parent))
                 throw new IOException($"The saved parent folder is unavailable: {parent}");
-            var picker = new FileSavePicker(AppWindow.Id)
-            {
-                Title = "Choose a backup folder: enter its name in File name",
-                CommitButtonText = "Select",
-                SuggestedStartLocation = PickerLocationId.ComputerFolder,
-                SettingsIdentifier = parent is null ? "BackupWithoutParent" : "BackupWithParent",
-                ShowOverwritePrompt = false
-            };
-            if (parent is not null) picker.SuggestedFolder = parent;
-            var result = await picker.PickSaveFileAsync();
-            if (result is null) return;
-            if (File.Exists(result.Path) || Directory.Exists(result.Path))
+            var owner = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var path = await BackupDestinationPicker.PickAsync(owner, parent);
+            if (path is null) return;
+            if (File.Exists(path) || Directory.Exists(path))
                 throw new IOException("That path already exists. Choose a new backup folder name.");
-            BackupPanel.BackupDestinationText.Text = result.Path;
+            BackupPanel.BackupDestinationText.Text = path;
             SetBackupLocationStatus(null);
         }
         catch (Exception ex) when (IsBackupLocationError(ex))

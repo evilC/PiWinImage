@@ -64,10 +64,11 @@ are not implemented yet.
 For a future backup, use **+** to save a named parent folder or select **None
 (This PC)** to browse without one. **Choose folder...** opens a Save As dialog
 at the saved parent (or initially at This PC): navigate to a parent and enter
-the new backup folder name in **File name**. Windows may remember the last
-visited folder when no parent is selected. Selecting a destination does not
-create it or start a backup. Saved locations can be removed with **-** without
-deleting their folders.
+the new backup folder name in **File name**. Click an existing folder to copy
+its name into that field, then edit it for the new backup. Windows may remember
+the last visited folder when no parent is selected. Selecting a destination
+does not create it or start a backup. Saved locations can be removed with **-**
+without deleting their folders.
 
 The configured reader is left attached when the service disconnects or the app
 closes. On reconnect, the app assumes that the same attached instance ID and

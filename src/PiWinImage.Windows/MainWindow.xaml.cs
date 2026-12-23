@@ -91,7 +91,7 @@ public sealed partial class MainWindow : Window
         {
             if (File.Exists(SettingsPath))
             {
-                var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath))
+                var loaded = JsonSerializer.Deserialize(File.ReadAllText(SettingsPath), AppSettingsJsonContext.Default.AppSettings)
                     ?? throw new JsonException("Settings must be a JSON object.");
                 BackupLocationValidator.Validate(loaded.BackupLocations);
                 settings = loaded;
@@ -116,7 +116,7 @@ public sealed partial class MainWindow : Window
             var tempPath = SettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(tempPath, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+                File.WriteAllText(tempPath, JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings));
                 File.Move(tempPath, SettingsPath, overwrite: true);
             }
             finally

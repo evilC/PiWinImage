@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace PiWinImage.Windows;
 
 public sealed class AppSettings
@@ -12,3 +14,7 @@ public sealed class AppSettings
 }
 
 public sealed record BackupLocation(string Name, string Path);
+
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(AppSettings))]
+internal partial class AppSettingsJsonContext : JsonSerializerContext;

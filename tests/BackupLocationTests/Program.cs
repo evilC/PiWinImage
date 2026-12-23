@@ -1,7 +1,7 @@
 using System.Text.Json;
 using PiWinImage.Windows;
 
-var oldSettings = JsonSerializer.Deserialize<AppSettings>("""{"AutoConnect":true}""")
+var oldSettings = JsonSerializer.Deserialize("""{"AutoConnect":true}""", AppSettingsJsonContext.Default.AppSettings)
     ?? throw new Exception("Existing settings did not load.");
 BackupLocationValidator.Validate(oldSettings.BackupLocations);
 if (!oldSettings.AutoConnect || oldSettings.BackupLocations.Count != 0)
@@ -9,7 +9,9 @@ if (!oldSettings.AutoConnect || oldSettings.BackupLocations.Count != 0)
 
 var locations = new List<BackupLocation> { new("VC4", @"D:\Backup\VC4") };
 var settings = new AppSettings { BackupLocations = locations, LastInstance = "Ubuntu" };
-var restored = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings))
+var restored = JsonSerializer.Deserialize(
+    JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings),
+    AppSettingsJsonContext.Default.AppSettings)
     ?? throw new Exception("Settings did not round-trip.");
 BackupLocationValidator.Validate(restored.BackupLocations);
 if (restored.LastInstance != "Ubuntu" || restored.BackupLocations.Single() != locations[0])
