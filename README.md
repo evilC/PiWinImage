@@ -16,7 +16,7 @@ From the repository root in PowerShell:
 ```powershell
 dotnet publish .\src\PiWinImage.Linux\PiWinImage.Linux.csproj --configuration Debug --runtime linux-x64 --self-contained true --output .\artifacts\linux-x64
 dotnet build .\src\PiWinImage.Windows\PiWinImage.Windows.csproj -p:Platform=x64
-.\src\PiWinImage.Windows\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\PiWinImage.Windows.exe
+.\src\PiWinImage.Windows\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\PiWinImage.exe
 ```
 
 The app opens on **Backup / Restore**, where card inspection and its results
@@ -98,6 +98,16 @@ Linux app to the Windows `artifacts` folder, and starts the Windows debugger.
 The host runs a temporary copy of the published Linux executable in the selected instance.
 Single-window remote debugging of the Linux process is still to be configured
 and verified.
+
+To make a standalone x64 release folder, run **Tasks: Run Task** in VS Code and
+select **package release**. Start `artifacts\release\PiWinImage.exe`
+directly; it does not build on startup or require the .NET SDK. The adjacent
+`linux-x64` folder is required and can be copied with the Windows files. This is
+a portable folder, not an installer. Windows, WSL 2 with Ubuntu, WebView2, and
+usbipd-win are still required. Each packaging run publishes into a fresh folder
+and retains the previous release as `artifacts\release-previous-<id>`; delete
+old releases manually when they are no longer needed. Close the app and any
+command windows opened in its folder before packaging again.
 
 To run the Linux service smoke test against an existing WSL instance:
 

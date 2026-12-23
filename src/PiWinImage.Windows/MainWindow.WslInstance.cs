@@ -265,18 +265,11 @@ public sealed partial class MainWindow
 
     private static string FindLinuxBinary()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "PiWinImage.slnx")))
-            {
-                var binary = Path.Combine(directory.FullName, "artifacts", "linux-x64", "PiWinImage.Linux");
-                if (File.Exists(binary)) return binary;
-                break;
-            }
-            directory = directory.Parent;
-        }
-        throw new FileNotFoundException("Linux prototype not found. Publish it first as described in README.md.");
+#if DEBUG
+        return LinuxServiceDeployment.FindPublishedBinary(AppContext.BaseDirectory, allowDevelopmentFallback: true);
+#else
+        return LinuxServiceDeployment.FindPublishedBinary(AppContext.BaseDirectory, allowDevelopmentFallback: false);
+#endif
     }
 
     private async Task<bool> StopServiceAsync()

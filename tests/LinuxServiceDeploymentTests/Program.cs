@@ -33,6 +33,29 @@ try
         throw new Exception("A missing service must be reported.");
     }
     catch (FileNotFoundException) { }
+
+    var hostDirectory = Path.Combine(directory, "host");
+    var packagedDirectory = Path.Combine(hostDirectory, "linux-x64");
+    var developmentDirectory = Path.Combine(directory, "artifacts", "linux-x64");
+    Directory.CreateDirectory(packagedDirectory);
+    Directory.CreateDirectory(developmentDirectory);
+    File.WriteAllText(Path.Combine(directory, "PiWinImage.slnx"), "");
+    var packagedBinary = Path.Combine(packagedDirectory, "PiWinImage.Linux");
+    var developmentBinary = Path.Combine(developmentDirectory, "PiWinImage.Linux");
+    File.WriteAllText(packagedBinary, "release");
+    File.WriteAllText(developmentBinary, "debug");
+    if (LinuxServiceDeployment.FindPublishedBinary(hostDirectory, true) != packagedBinary ||
+        LinuxServiceDeployment.FindPublishedBinary(hostDirectory, false) != packagedBinary)
+        throw new Exception("The packaged service must take precedence over a development publish.");
+    File.Delete(packagedBinary);
+    if (LinuxServiceDeployment.FindPublishedBinary(hostDirectory, true) != developmentBinary)
+        throw new Exception("A development build must find the repository's Linux publish.");
+    try
+    {
+        LinuxServiceDeployment.FindPublishedBinary(hostDirectory, false);
+        throw new Exception("A release must not fall back to a development service.");
+    }
+    catch (FileNotFoundException) { }
     Console.WriteLine("Linux service deployment tests passed.");
 }
 finally

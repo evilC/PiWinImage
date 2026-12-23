@@ -13,6 +13,29 @@ internal sealed class LinuxServiceDeployment
     public string BinaryPath { get; }
     public string CoordinatorPath { get; }
 
+    public static string FindPublishedBinary(string baseDirectory, bool allowDevelopmentFallback)
+    {
+        var packagedBinary = Path.Combine(baseDirectory, "linux-x64", "PiWinImage.Linux");
+        if (File.Exists(packagedBinary)) return packagedBinary;
+
+        if (allowDevelopmentFallback)
+        {
+            var directory = new DirectoryInfo(baseDirectory);
+            while (directory is not null)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "PiWinImage.slnx")))
+                {
+                    var binary = Path.Combine(directory.FullName, "artifacts", "linux-x64", "PiWinImage.Linux");
+                    if (File.Exists(binary)) return binary;
+                    break;
+                }
+                directory = directory.Parent;
+            }
+        }
+
+        throw new FileNotFoundException("The published Linux service was not found. See README.md for build instructions.", packagedBinary);
+    }
+
     public static LinuxServiceDeployment Create(string binaryPath)
     {
         var source = Path.GetDirectoryName(binaryPath)

@@ -28,6 +28,18 @@
             "dependsOn": ["build Windows host", "publish Linux"],
             "problemMatcher": [],
             "group": "build"
+        },
+        {
+            "label": "package release",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy", "Bypass",
+                "-File", "${workspaceFolder}/.vscode/Package-Release.ps1"
+            ],
+            "problemMatcher": "$msCompile",
+            "group": "build"
         }
     ]
 }
