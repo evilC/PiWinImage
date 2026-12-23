@@ -106,7 +106,7 @@ public sealed partial class MainWindow
             {
                 ReaderBindingState.Attached => ownedReader is null
                     ? "Reader is already attached. Detach it before restoring Windows access or attaching it here."
-                    : "Reader is attached to WSL. Use Backup / Restore to detach it safely.",
+                    : "Reader is attached to WSL. Use Backup or Restore to detach it safely.",
                 ReaderBindingState.Missing => "Configured reader not found.",
                 ReaderBindingState.DifferentDevice => "The configured reader's device identity has changed; identify it again.",
                 ReaderBindingState.Unknown => "Unrecognized usbipd state.",

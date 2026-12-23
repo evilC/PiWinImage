@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 
     private void UpdateBackupButton(bool unavailable)
     {
-        BackupPanel.StartBackupButton.IsEnabled = !unavailable && !backupLocationBusy && !closing &&
+        BackupPanel.StartBackupButton.IsEnabled = !IsRestoreMode && !unavailable && !backupLocationBusy && !closing &&
             ownedReader is not null && monitorHealthy && !ownershipUncertain &&
             cardProgress == CardProgress.None && BackupPanel.Browser.Visibility == Visibility.Visible &&
             !string.IsNullOrWhiteSpace(BackupPanel.BackupDestinationText.Text);
@@ -21,7 +21,7 @@ public sealed partial class MainWindow
 
     private async void StartBackup_Click(object sender, RoutedEventArgs e)
     {
-        if (backupCancellation is not null || ownedReader is not { } reader ||
+        if (IsRestoreMode || backupCancellation is not null || ownedReader is not { } reader ||
             reader.ReaderPath is null || reader.UsbAddress is null || connectedDistro is not string distro ||
             linuxDeployment is null) return;
 

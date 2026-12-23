@@ -40,4 +40,84 @@ try
 }
 catch (JsonException) { }
 
+var testFolder = Path.Combine(Path.GetTempPath(), "piwinimage-restore-location-" + Guid.NewGuid().ToString("N"));
+try
+{
+    if (RestoreLocationValidator.GetError(testFolder) is null)
+        throw new Exception("Unavailable restore folders must be rejected.");
+    Directory.CreateDirectory(testFolder);
+    if (RestoreLocationValidator.GetError(testFolder) is null)
+        throw new Exception("Folders without backup metadata must be rejected.");
+    foreach (var file in new[] { "manifest.txt", "partitions.sfdisk", "SHA256SUMS" })
+        File.WriteAllText(Path.Combine(testFolder, file), "test");
+    if (RestoreLocationValidator.GetError(testFolder) is not null)
+        throw new Exception("Folders with the required backup metadata must be selectable.");
+    foreach (var file in new[] { "manifest.txt", "partitions.sfdisk", "SHA256SUMS" })
+    {
+        var path = Path.Combine(testFolder, file);
+        File.Delete(path);
+        if (RestoreLocationValidator.GetError(testFolder) is not string error || !error.Contains(file, StringComparison.Ordinal))
+            throw new Exception($"Missing {file} must be identified.");
+        File.WriteAllText(path, "test");
+    }
+    File.WriteAllText(Path.Combine(testFolder, "INCOMPLETE.txt"), "test");
+    if (RestoreLocationValidator.GetError(testFolder) is null)
+        throw new Exception("An incomplete backup must not be selectable for restore.");
+    File.Delete(Path.Combine(testFolder, "INCOMPLETE.txt"));
+    File.WriteAllText(Path.Combine(testFolder, "partitions.sfdisk"), """
+        label: dos
+        sector-size: 512
+        /dev/sdg1 : start= 8192, size= 524288, type=c
+        /dev/sdg2 : start= 532480, size= 40960000, type=83
+        /dev/sdg3 : start= 41492480, size= 83681280, type=83
+        """);
+    File.WriteAllText(Path.Combine(testFolder, "manifest.txt"), """
+        # sd-backup manifest
+        p1|vfat|bootfs|p1-bootfs-vfat.img.zst|partclone.vfat
+        p2|ext4|rootfs|p2-rootfs-ext4.img.zst|partclone.ext4
+        """);
+    File.WriteAllText(Path.Combine(testFolder, "p1-bootfs-vfat.img.zst"), "image");
+    File.WriteAllText(Path.Combine(testFolder, "p2-rootfs-ext4.img.zst"), "image");
+    var contents = BackupContents.Load(testFolder);
+    if (contents.Count != 3 || contents[0].Image != "p1-bootfs-vfat.img.zst" ||
+        contents[1].Label != "rootfs" || contents[1].Size != 40960000L * 512 ||
+        contents[2].Number != 3 || contents[2].Image is not null)
+        throw new Exception("The saved layout and available images must be combined correctly.");
+    File.AppendAllText(Path.Combine(testFolder, "manifest.txt"), "\np3|unknown||SKIPPED|\n");
+    if (BackupContents.Load(testFolder)[2].Image is not null)
+        throw new Exception("Skipped partitions must not be selectable.");
+    File.Delete(Path.Combine(testFolder, "p2-rootfs-ext4.img.zst"));
+    try
+    {
+        BackupContents.Load(testFolder);
+        throw new Exception("Missing backup images must be rejected.");
+    }
+    catch (InvalidDataException) { }
+    File.WriteAllText(Path.Combine(testFolder, "manifest.txt"), "p1|vfat|bootfs|..\\other|partclone.vfat\n");
+    try
+    {
+        BackupContents.Load(testFolder);
+        throw new Exception("Manifest image paths outside the backup folder must be rejected.");
+    }
+    catch (InvalidDataException) { }
+    File.WriteAllText(Path.Combine(testFolder, "manifest.txt"), "p1|vfat|bootfs|p1-bootfs-vfat.img.zst|partclone.vfat\np1|vfat|bootfs|p1-bootfs-vfat.img.zst|partclone.vfat\n");
+    try
+    {
+        BackupContents.Load(testFolder);
+        throw new Exception("Duplicate manifest partitions must be rejected.");
+    }
+    catch (InvalidDataException) { }
+    File.WriteAllText(Path.Combine(testFolder, "partitions.sfdisk"), "/dev/sdg1 : start= 8192, size= broken, type=c\n");
+    try
+    {
+        BackupContents.Load(testFolder);
+        throw new Exception("Unreadable partition table entries must be rejected.");
+    }
+    catch (InvalidDataException) { }
+}
+finally
+{
+    if (Directory.Exists(testFolder)) Directory.Delete(testFolder, recursive: true);
+}
+
 Console.WriteLine("Backup location tests passed.");

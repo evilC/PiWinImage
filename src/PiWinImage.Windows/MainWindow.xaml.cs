@@ -57,9 +57,11 @@ public sealed partial class MainWindow : Window
 
     private void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        BackupPanel.Visibility = MainTabs.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ReaderPanel.Visibility = MainTabs.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-        WslPanel.Visibility = MainTabs.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+        BackupPanel.Visibility = MainTabs.SelectedIndex is 0 or 1 ? Visibility.Visible : Visibility.Collapsed;
+        ReaderPanel.Visibility = MainTabs.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+        WslPanel.Visibility = MainTabs.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
+        if (MainTabs.SelectedIndex is 0 or 1 && IsRestoreMode != (MainTabs.SelectedIndex == 1))
+            SetOperationMode(MainTabs.SelectedIndex == 1);
     }
 
     private async Task InitializeAsync()
@@ -206,7 +208,7 @@ public sealed partial class MainWindow : Window
         {
             closing = false;
             SetBusy(false);
-            WindowStatusText.Text = "Reader monitoring could not be stopped. See Backup / Restore.";
+            WindowStatusText.Text = "Reader monitoring could not be stopped. See Backup or Restore.";
             WindowStatusText.Visibility = Visibility.Visible;
             return;
         }

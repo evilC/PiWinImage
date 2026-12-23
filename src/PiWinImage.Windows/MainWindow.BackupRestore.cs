@@ -347,6 +347,28 @@ public sealed partial class MainWindow
         BackupPanel.Browser.IsTabStop = interactive;
     }
 
+    private async Task ApplyCardViewModeAsync()
+    {
+        var browser = BackupPanel.Browser.CoreWebView2;
+        if (browser is null || browser.Source is null || browser.Source == "about:blank") return;
+        bool restore;
+        do
+        {
+            restore = IsRestoreMode;
+            await browser.ExecuteScriptAsync($"document.documentElement.classList.toggle('restore-mode', {restore.ToString().ToLowerInvariant()});");
+        } while (restore != IsRestoreMode);
+    }
+
+    private async Task UpdateCardViewModeAsync()
+    {
+        try { await ApplyCardViewModeAsync(); }
+        catch (Exception ex) when (IsCardError(ex))
+        {
+            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardStatus($"Could not update the card display: {ex.Message}");
+        }
+    }
+
     private async Task StopDeviceMonitorAsync()
     {
         monitorHealthy = false;
@@ -387,6 +409,7 @@ public sealed partial class MainWindow
         {
             browser.Reload();
             await completed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await ApplyCardViewModeAsync();
         }
         finally
         {

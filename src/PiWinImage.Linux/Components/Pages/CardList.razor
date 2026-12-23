@@ -18,15 +18,15 @@ else
                 <p>No partitions reported.</p>
             }
             <div class="card-selection">
-                <input id="card-slot-@index" type="radio" name="selected-card" value="@device.Path" checked="@singleCard"
+                <input class="backup-only" id="card-slot-@index" type="radio" name="selected-card" value="@device.Path" checked="@singleCard"
                        data-size="@device.Size.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-partition-table="@device.PtType" />
                 <table class="card-table">
-                    <thead><tr><th>Include</th><th>Label</th><th>Filesystem</th><th>Size</th><th>UUID</th></tr></thead>
+                    <thead><tr><th class="backup-only">Include</th><th>Label</th><th>Filesystem</th><th>Size</th><th>UUID</th></tr></thead>
                     <tbody>
                     @foreach (var partition in device.Children is { Count: > 0 } children ? children : [device])
                     {
                         <tr>
-                            <td>
+                            <td class="backup-only">
                                 @if (partition.Type == "part")
                                 {
                                     <input type="checkbox" name="selected-partition" value="@partition.Path" checked

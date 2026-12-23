@@ -12,7 +12,8 @@
         </Grid.RowDefinitions>
         <TabView x:Name="MainTabs" IsAddTabButtonVisible="False"
                  TabWidthMode="SizeToContent" SelectedIndex="0">
-            <TabViewItem Header="Backup / Restore" IsClosable="False" />
+            <TabViewItem x:Name="BackupTab" Header="Backup" IsClosable="False" />
+            <TabViewItem x:Name="RestoreTab" Header="Restore" IsClosable="False" />
             <TabViewItem Header="Card Reader" IsClosable="False" />
             <TabViewItem Header="WSL Instance" IsClosable="False" />
         </TabView>

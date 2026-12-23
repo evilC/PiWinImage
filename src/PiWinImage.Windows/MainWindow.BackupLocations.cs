@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.Storage.Pickers;
 
@@ -9,6 +10,7 @@ public sealed partial class MainWindow
 {
     private bool updatingBackupLocations;
     private bool backupLocationBusy;
+    private bool IsRestoreMode { get; set; }
 
     private void SetBackupLocationBusy(bool value)
     {
@@ -20,6 +22,8 @@ public sealed partial class MainWindow
     private void UpdateBackupLocationControls()
     {
         var available = !backupLocationBusy && !closing && backupCancellation is null;
+        BackupTab.IsEnabled = available || !IsRestoreMode;
+        RestoreTab.IsEnabled = available || IsRestoreMode;
         BackupPanel.BackupLocationPicker.IsEnabled = available;
         BackupPanel.AddBackupLocationButton.IsEnabled = available;
         BackupPanel.RemoveBackupLocationButton.IsEnabled = available && SelectedBackupLocationPath() is not null;
@@ -29,6 +33,23 @@ public sealed partial class MainWindow
 
     private string? SelectedBackupLocationPath() =>
         (BackupPanel.BackupLocationPicker.SelectedItem as ComboBoxItem)?.Tag as string;
+
+    private void SetOperationMode(bool restore)
+    {
+        IsRestoreMode = restore;
+        BackupPanel.LocationLabel.Text = IsRestoreMode ? "Restore location" : "Backup location";
+        BackupPanel.BackupDestinationText.Text = string.Empty;
+        BackupPanel.BackupDestinationText.PlaceholderText = IsRestoreMode ? "No restore folder selected" : "No backup folder selected";
+        BackupPanel.BackupDestinationText.SetValue(AutomationProperties.NameProperty, IsRestoreMode ? "Restore folder" : "Backup folder");
+        BackupPanel.StartBackupButton.Visibility = IsRestoreMode ? Visibility.Collapsed : Visibility.Visible;
+        BackupPanel.RestoreUnavailableText.Visibility = IsRestoreMode ? Visibility.Visible : Visibility.Collapsed;
+        BackupPanel.RestoreContentsPanel.Visibility = IsRestoreMode ? Visibility.Visible : Visibility.Collapsed;
+        ClearRestoreContents();
+        BackupPanel.BackupProgressText.Text = string.Empty;
+        SetBackupLocationStatus(null);
+        UpdateBackupLocationControls();
+        _ = UpdateCardViewModeAsync();
+    }
 
     private void UpdateBackupLocations(string? selectedPath = null)
     {
@@ -53,6 +74,7 @@ public sealed partial class MainWindow
             updatingBackupLocations = false;
         }
         BackupPanel.BackupDestinationText.Text = string.Empty;
+        ClearRestoreContents();
         SetBackupLocationStatus(null);
         UpdateBackupLocationControls();
     }
@@ -63,6 +85,7 @@ public sealed partial class MainWindow
         settings.LastBackupLocationPath = SelectedBackupLocationPath();
         SaveSettings();
         BackupPanel.BackupDestinationText.Text = string.Empty;
+        ClearRestoreContents();
         SetBackupLocationStatus(null);
         UpdateBackupLocationControls();
     }
@@ -161,16 +184,27 @@ public sealed partial class MainWindow
             if (parent is not null && !Directory.Exists(parent))
                 throw new IOException($"The saved parent folder is unavailable: {parent}");
             var owner = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            var path = await BackupDestinationPicker.PickAsync(owner, parent);
+            var path = IsRestoreMode
+                ? await BackupDestinationPicker.PickExistingAsync(owner, parent)
+                : await BackupDestinationPicker.PickAsync(owner, parent);
             if (path is null) return;
-            if (File.Exists(path) || Directory.Exists(path))
+            if (IsRestoreMode)
+            {
+                BackupPanel.BackupDestinationText.Text = string.Empty;
+                ClearRestoreContents();
+                var error = RestoreLocationValidator.GetError(path);
+                if (error is not null) throw new IOException(error);
+                var contents = BackupContents.Load(path);
+                ShowRestoreContents(contents);
+            }
+            else if (File.Exists(path) || Directory.Exists(path))
                 throw new IOException("That path already exists. Choose a new backup folder name.");
             BackupPanel.BackupDestinationText.Text = path;
             SetBackupLocationStatus(null);
         }
         catch (Exception ex) when (IsBackupLocationError(ex))
         {
-            SetBackupLocationStatus($"Could not choose a backup folder: {ex.Message}");
+            SetBackupLocationStatus($"Could not choose a {(IsRestoreMode ? "restore" : "backup")} folder: {ex.Message}");
         }
         finally
         {

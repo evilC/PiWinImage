@@ -7,21 +7,30 @@ internal static partial class BackupDestinationPicker
 {
     private const int Cancelled = unchecked((int)0x800704C7);
     private const uint ForceFileSystem = 0x40;
+    private const uint PickFolders = 0x20;
+    private const uint PathMustExist = 0x800;
     private const uint OverwritePrompt = 0x2;
     private const uint FileSystemPath = 0x80058000;
     private const uint FileSystemFolder = 0x60000000;
     private static readonly Guid FileSaveDialog = new("C0B4E2F3-BA21-4773-8DBA-335EC946EB8B");
+    private static readonly Guid FileOpenDialog = new("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7");
     private static readonly Guid ComputerFolder = new("0AC0837C-BBF8-452A-850D-79D08E667CA7");
     private static readonly Guid WithoutParentState = new("F853DDA5-B378-4C5B-9B9A-BF4E1547E8FC");
     private static readonly Guid WithParentState = new("5484FD8E-C10E-4953-BC94-6068C6F2F1E8");
+    private static readonly Guid RestoreWithoutParentState = new("6B69647D-A1D1-45CB-A445-243A020F916E");
+    private static readonly Guid RestoreWithParentState = new("C72B36B9-EA93-4B65-990D-67C7B30F24C4");
     private static readonly ComWrappers Wrappers = new StrategyBasedComWrappers();
 
-    public static Task<string?> PickAsync(nint owner, string? parent)
+    public static Task<string?> PickAsync(nint owner, string? parent) => PickAsync(owner, parent, false);
+
+    public static Task<string?> PickExistingAsync(nint owner, string? parent) => PickAsync(owner, parent, true);
+
+    private static Task<string?> PickAsync(nint owner, string? parent, bool existing)
     {
         var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { completion.SetResult(Pick(owner, parent)); }
+            try { completion.SetResult(Pick(owner, parent, existing)); }
             catch (Exception ex) { completion.SetException(ex); }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
@@ -29,9 +38,9 @@ internal static partial class BackupDestinationPicker
         return completion.Task;
     }
 
-    private static string? Pick(nint owner, string? parent)
+    private static string? Pick(nint owner, string? parent, bool existing)
     {
-        var classId = FileSaveDialog;
+        var classId = existing ? FileOpenDialog : FileSaveDialog;
         var dialogId = typeof(IFileDialog).GUID;
         Marshal.ThrowExceptionForHR(CoCreateInstance(ref classId, nint.Zero, 1, ref dialogId, out var dialogPointer));
         IFileDialog dialog;
@@ -39,11 +48,16 @@ internal static partial class BackupDestinationPicker
         finally { Marshal.Release(dialogPointer); }
         try
         {
-            var clientId = parent is null ? WithoutParentState : WithParentState;
+            var clientId = existing
+                ? (parent is null ? RestoreWithoutParentState : RestoreWithParentState)
+                : (parent is null ? WithoutParentState : WithParentState);
             dialog.SetClientGuid(ref clientId);
             dialog.GetOptions(out var options);
-            dialog.SetOptions((options | ForceFileSystem) & ~OverwritePrompt);
-            dialog.SetTitle("Choose a backup folder: enter its name in File name");
+            dialog.SetOptions(existing
+                ? options | ForceFileSystem | PickFolders | PathMustExist
+                : (options | ForceFileSystem) & ~OverwritePrompt);
+            dialog.SetTitle(existing ? "Choose an existing backup folder to restore"
+                : "Choose a backup folder: enter its name in File name");
             dialog.SetOkButtonLabel("Select");
 
             var itemId = typeof(IShellItem).GUID;
@@ -64,6 +78,8 @@ internal static partial class BackupDestinationPicker
             }
             finally { Marshal.Release(folder); }
 
+            if (existing) return GetPath(dialog, dialog.Show(owner));
+
             var events = new DialogEvents();
             var unknown = Wrappers.GetOrCreateComInterfaceForObject(events, CreateComInterfaceFlags.None);
             nint eventPointer;
@@ -80,24 +96,29 @@ internal static partial class BackupDestinationPicker
                 {
                     var result = dialog.Show(owner);
                     if (events.Error is not null) throw new InvalidOperationException("Could not read the selected folder.", events.Error);
-                    if (result == Cancelled) return null;
-                    Marshal.ThrowExceptionForHR(result);
-                    dialog.GetResult(out var selectedPointer);
-                    IShellItem selected;
-                    try { selected = Wrap<IShellItem>(selectedPointer); }
-                    finally { Marshal.Release(selectedPointer); }
-                    try
-                    {
-                        selected.GetDisplayName(FileSystemPath, out var path);
-                        return path;
-                    }
-                    finally { ReleaseWrapper(selected); }
+                    return GetPath(dialog, result);
                 }
                 finally { dialog.Unadvise(cookie); }
             }
             finally { Marshal.Release(eventPointer); }
         }
         finally { ReleaseWrapper(dialog); }
+    }
+
+    private static string? GetPath(IFileDialog dialog, int result)
+    {
+        if (result == Cancelled) return null;
+        Marshal.ThrowExceptionForHR(result);
+        dialog.GetResult(out var selectedPointer);
+        IShellItem selected;
+        try { selected = Wrap<IShellItem>(selectedPointer); }
+        finally { Marshal.Release(selectedPointer); }
+        try
+        {
+            selected.GetDisplayName(FileSystemPath, out var path);
+            return path;
+        }
+        finally { ReleaseWrapper(selected); }
     }
 
     private static T Wrap<T>(nint pointer) where T : class =>

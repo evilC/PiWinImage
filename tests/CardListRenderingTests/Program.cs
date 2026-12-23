@@ -31,7 +31,7 @@ if (!single.Contains("for=\"card-slot-1\"") ||
 if (!single.Contains("Capacity: 32 GiB; partition table: dos") ||
     !single.Contains("8 GiB") || single.Contains("bytes"))
     throw new Exception("Sizes must be displayed in GiB without byte counts.");
-var headers = new[] { "<th>Include</th>", "<th>Label</th>", "<th>Filesystem</th>", "<th>Size</th>", "<th>UUID</th>" };
+var headers = new[] { "<th class=\"backup-only\">Include</th>", "<th>Label</th>", "<th>Filesystem</th>", "<th>Size</th>", "<th>UUID</th>" };
 var positions = headers.Select(header => single.IndexOf(header, StringComparison.Ordinal)).ToArray();
 if (positions.Any(index => index < 0) || !positions.SequenceEqual(positions.Order()))
     throw new Exception("Partition columns are missing or out of order.");
@@ -51,6 +51,9 @@ if (!singleRadios[0].Value.Contains("data-size=\"34359738368\"") ||
     !checkboxes[0].Value.Contains("data-filesystem=\"vfat\"") ||
     !checkboxes[0].Value.Contains("data-uuid=\"1234-ABCD\""))
     throw new Exception("The card controls must carry their backup revalidation metadata.");
+if (!singleRadios[0].Value.Contains("class=\"backup-only\"") ||
+    Regex.Matches(single, "<td class=\"backup-only\">").Count != 2)
+    throw new Exception("Restore mode must be able to hide card selection controls without changing the table.");
 
 var json = """
     {"Path":"/dev/sdz","Size":"9007199254740993","PartitionTable":"dos","Partitions":[

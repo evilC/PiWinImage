@@ -8,5 +8,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\PiWinImage.Windows\AppSettings.cs" Link="AppSettings.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\BackupLocationValidator.cs" Link="BackupLocationValidator.cs" />
+    <Compile Include="..\..\src\PiWinImage.Windows\RestoreLocationValidator.cs" Link="RestoreLocationValidator.cs" />
+    <Compile Include="..\..\src\PiWinImage.Windows\BackupContents.cs" Link="BackupContents.cs" />
   </ItemGroup>
 </Project>

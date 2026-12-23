@@ -98,7 +98,7 @@ public sealed partial class MainWindow
         {
             if (!await TryStopReaderMonitoringAsync())
             {
-                WslPanel.StatusText.Text = "Could not disconnect because reader monitoring could not be stopped. See Backup / Restore.";
+                WslPanel.StatusText.Text = "Could not disconnect because reader monitoring could not be stopped. See Backup or Restore.";
                 return;
             }
             var distro = connectedDistro;
@@ -182,6 +182,10 @@ public sealed partial class MainWindow
             if (!browserInitialized)
             {
                 ConfigureBrowser(BackupPanel.Browser, message => SetCardStatus(message));
+                BackupPanel.Browser.CoreWebView2.NavigationCompleted += (sender, args) =>
+                {
+                    if (args.IsSuccess) _ = UpdateCardViewModeAsync();
+                };
                 ConfigureBrowser(WslPanel.Browser, message => WslPanel.StatusText.Text = message);
                 browserInitialized = true;
             }

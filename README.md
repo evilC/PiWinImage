@@ -19,8 +19,8 @@ dotnet build .\src\PiWinImage.Windows\PiWinImage.Windows.csproj -p:Platform=x64
 .\src\PiWinImage.Windows\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\PiWinImage.exe
 ```
 
-The app opens on **Backup / Restore**, where card inspection and its results
-are available. Use **Card Reader** to set up the reader and **WSL Instance**
+The app opens on **Backup**; **Restore** shares its reader and saved locations.
+Use **Card Reader** to set up the reader and **WSL Instance**
 to select and connect the Linux instance and view Linux prerequisites.
 Use **Refresh information** on that tab to recheck prerequisites.
 
@@ -70,6 +70,15 @@ its name into that field, then edit it for the new backup. Windows may remember
 the last visited folder when no parent is selected. Selecting a destination
 does not create it or start a backup. Saved locations can be removed with **-**
 without deleting their folders.
+
+Open **Restore** to choose an existing backup folder using a folder picker.
+The same saved parent locations are available on both tabs. The selected
+folder must contain `manifest.txt`, `partitions.sfdisk`, and `SHA256SUMS`, and
+must not contain `INCOMPLETE.txt`. This is only an initial check: the backup
+contents have not yet been verified, and restoring is not implemented.
+The backup table shows the saved partition layout; partitions with images are
+selectable, while partitions without images are disabled. The destination card
+is shown separately without partition-selection checkboxes.
 
 With exactly one card in the reader, select the partitions and a new local
 Windows destination, then choose **Back up selected partitions**. The Linux
