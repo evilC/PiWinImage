@@ -10,6 +10,8 @@ namespace PiWinImage.Windows;
 
 public sealed partial class MainWindow
 {
+    private enum CardProgress { None, Checking, Attaching, Reading, Detaching }
+
     private sealed class OwnedReader(string instanceId, string vidPid, string[] baseline)
     {
         public string InstanceId { get; } = instanceId;
@@ -30,9 +32,11 @@ public sealed partial class MainWindow
     private bool detachingReader;
     private long deviceEventVersion;
     private Task? cardRefreshTask;
+    private CardProgress cardProgress;
 
     private async Task AdoptAttachedReaderAsync(string distro, string instanceId, string vidPid)
     {
+        SetCardProgress(CardProgress.Reading);
         try
         {
             ownershipUncertain = false;
@@ -45,6 +49,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (IsCardError(ex))
         {
+            SetCardProgress(CardProgress.None);
             SetCardStatus($"Could not recognize the attached reader: {ex.Message}");
             await StopDeviceMonitorAsync();
         }
@@ -55,6 +60,7 @@ public sealed partial class MainWindow
         detachingReader = true;
         deviceEventVersion++;
         BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        SetCardProgress(CardProgress.None);
         try
         {
             if (cardRefreshTask is not null) await cardRefreshTask;
@@ -87,6 +93,8 @@ public sealed partial class MainWindow
             if (connectedDistro is not string distro || token is null ||
                 settings.ReaderInstanceId is not string instanceId || settings.ReaderVidPid is not string vidPid) return;
 
+            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardProgress(CardProgress.Attaching);
             SetCardStatus(null);
             ownershipUncertain = false;
             monitorHealthy = true;
@@ -116,6 +124,7 @@ public sealed partial class MainWindow
             SetCardStatus($"Could not attach the reader: {ex.Message} " +
                 "If it is attached, check the Card Reader tab before using the recovery detach.");
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardProgress(CardProgress.None);
             if (ownedReader is null) await StopDeviceMonitorAsync();
         }
         finally
@@ -145,7 +154,10 @@ public sealed partial class MainWindow
             deviceEventVersion++;
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
             if (!detachingReader)
+            {
+                SetCardProgress(CardProgress.None);
                 SetCardStatus("The reader's USB connection was removed. Its attachment can no longer be verified; use the Card Reader tab for recovery.");
+            }
             return;
         }
         if (action == "remove") BackupPanel.Browser.Visibility = Visibility.Collapsed;
@@ -159,6 +171,7 @@ public sealed partial class MainWindow
         if (ownedReader is not null)
         {
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            if (!detachingReader) SetCardProgress(CardProgress.None);
             SetCardStatus($"{message} Card information is unavailable. Use the Card Reader tab for recovery.");
             SetBusy(busy);
         }
@@ -169,6 +182,7 @@ public sealed partial class MainWindow
         deviceEventVersion++;
         SetCardViewInteractive(false);
         if (detachingReader || ownershipUncertain) return;
+        if (monitorHealthy) SetCardProgress(CardProgress.Reading);
         if (monitorHealthy && (cardRefreshTask is null || cardRefreshTask.IsCompleted))
             cardRefreshTask = RefreshCardFromEventsAsync();
     }
@@ -191,6 +205,7 @@ public sealed partial class MainWindow
                 if (detachingReader || !monitorHealthy || ownershipUncertain || version != deviceEventVersion) continue;
                 await ReloadCardPageAsync();
                 if (detachingReader || !monitorHealthy || ownershipUncertain || version != deviceEventVersion) continue;
+                SetCardProgress(CardProgress.None);
                 BackupPanel.Browser.Visibility = Visibility.Visible;
                 SetCardViewInteractive(true);
                 SetCardStatus(result.Mounted
@@ -204,6 +219,7 @@ public sealed partial class MainWindow
                 if (!detachingReader && monitorHealthy && !ownershipUncertain)
                 {
                     BackupPanel.Browser.Visibility = Visibility.Collapsed;
+                    SetCardProgress(CardProgress.None);
                     SetCardStatus($"Could not update card information: {ex.Message} " +
                         "Card information is unavailable. Detach when safe or use the Card Reader tab for recovery.");
                 }
@@ -233,6 +249,7 @@ public sealed partial class MainWindow
         detachingReader = true;
         deviceEventVersion++;
         BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        SetCardProgress(CardProgress.Detaching);
         SetCardStatus(null);
         try
         {
@@ -267,6 +284,7 @@ public sealed partial class MainWindow
         finally
         {
             detachingReader = false;
+            SetCardProgress(CardProgress.None);
         }
     }
 
@@ -294,6 +312,21 @@ public sealed partial class MainWindow
         BackupPanel.CardStatus.Message = message ?? string.Empty;
         BackupPanel.CardStatus.Severity = severity;
         BackupPanel.CardStatus.IsOpen = message is not null;
+    }
+
+    private void SetCardProgress(CardProgress progress)
+    {
+        cardProgress = progress;
+        BackupPanel.CardProgressText.Text = progress switch
+        {
+            CardProgress.Checking => "Checking reader...",
+            CardProgress.Attaching => "Attaching...",
+            CardProgress.Reading => "Reading card information...",
+            CardProgress.Detaching => "Detaching...",
+            _ => string.Empty
+        };
+        BackupPanel.CardProgressText.Visibility = progress == CardProgress.None ? Visibility.Collapsed : Visibility.Visible;
+        SetBusy(busy);
     }
 
     private void SetCardViewInteractive(bool interactive)

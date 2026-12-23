@@ -196,10 +196,15 @@ public sealed partial class MainWindow
             detachingReader = true;
             recoveryStarted = true;
             deviceEventVersion++;
+            if (!releaseOnly)
+            {
+                BackupPanel.Browser.Visibility = Visibility.Collapsed;
+                SetCardProgress(CardProgress.Detaching);
+                SetReaderOperationMessage("Detaching reader...");
+            }
             if (cardRefreshTask is not null) await cardRefreshTask;
             if (!releaseOnly)
             {
-                SetReaderOperationMessage("Detaching reader...");
                 await usbDeviceService.DetachReaderAsync(instanceId, vidPid);
             }
             if (ownedReader is not null)
@@ -218,6 +223,7 @@ public sealed partial class MainWindow
         finally
         {
             detachingReader = false;
+            if (cardProgress == CardProgress.Detaching) SetCardProgress(CardProgress.None);
             if (recoveryStarted && ownedReader is not null && monitorHealthy) QueueCardRefresh();
             await RefreshReaderStateAsync();
             SetBusy(false);

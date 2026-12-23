@@ -103,10 +103,11 @@ try {
         if ([int]$response.StatusCode -ne 200) { throw 'Browser token exchange failed.' }
         $cardHtml = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
         $response.Dispose()
-        if ($cardHtml -notmatch 'Attach to show card information' -or
-            $cardHtml -match '<h1>Card information</h1>|Card information updates when Linux reports|Linux prerequisites') {
-            $paragraphs = [regex]::Matches($cardHtml, '<p>[^<]*</p>') | ForEach-Object { $_.Value }
-            throw "Unexpected main page. Paragraphs: $($paragraphs -join ' ')"
+        $body = [regex]::Match($cardHtml, '(?s)<body[^>]*>(.*?)</body>')
+        if (-not $body.Success) { throw 'The card page did not contain a body.' }
+        $visibleText = [regex]::Replace($body.Groups[1].Value, '(?s)<script\b[^>]*>.*?</script>|<!--.*?-->|<[^>]+>', '')
+        if (-not [string]::IsNullOrWhiteSpace([Net.WebUtility]::HtmlDecode($visibleText)) -or $cardHtml -match '<table') {
+            throw 'The card page must be blank until a card snapshot is available.'
         }
         $styleLink = [regex]::Match($cardHtml, 'href="([^"]*app(?:\.[^"/]+)?\.css)"')
         if (-not $styleLink.Success) { throw 'The card page did not reference its stylesheet.' }

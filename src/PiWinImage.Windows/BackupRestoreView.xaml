@@ -12,6 +12,7 @@
         <StackPanel Grid.Row="1" Spacing="8">
             <InfoBar x:Name="CardStatus" x:FieldModifier="internal" IsOpen="False" IsClosable="False" />
             <TextBlock x:Name="CardRequirementsText" x:FieldModifier="internal" TextWrapping="Wrap" />
+            <TextBlock x:Name="CardProgressText" x:FieldModifier="internal" Visibility="Collapsed" />
         </StackPanel>
         <WebView2 x:Name="Browser" x:FieldModifier="internal" Grid.Row="2" />
     </Grid>

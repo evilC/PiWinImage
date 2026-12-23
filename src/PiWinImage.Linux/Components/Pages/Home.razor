@@ -3,11 +3,7 @@
 
 <PageTitle>PiWinImage</PageTitle>
 
-@if (Inspection.Snapshot is not { } snapshot)
-{
-    <p>Attach to show card information</p>
-}
-else
+@if (Inspection.Snapshot is { } snapshot)
 {
     <CardList Devices="snapshot.Devices" />
 }

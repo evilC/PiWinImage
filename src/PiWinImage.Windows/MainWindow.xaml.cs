@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
     private async Task InitializeAsync()
     {
         starting = true;
+        SetCardProgress(CardProgress.Checking);
         try
         {
             LoadSettings();
@@ -67,6 +68,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             starting = false;
+            if (cardProgress == CardProgress.Checking) SetCardProgress(CardProgress.None);
             SetBusy(busy);
         }
     }
@@ -154,8 +156,8 @@ public sealed partial class MainWindow : Window
         BackupPanel.AttachReaderButton.Content = ownedReader is null ? "Attach" : "Detach";
         BackupPanel.AttachReaderButton.IsEnabled = !unavailable && connectedDistro is not null &&
             (ownedReader is not null || readerBindingState == ReaderBindingState.ForceBound);
-        BackupPanel.CardRequirementsText.Text = starting
-            ? "Checking reader and WSL instance..."
+        BackupPanel.CardRequirementsText.Text = starting || cardProgress != CardProgress.None
+            ? string.Empty
             : ownedReader is not null
                 ? string.Empty
             : connectedDistro is null && readerBindingState != ReaderBindingState.ForceBound
