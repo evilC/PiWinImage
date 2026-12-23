@@ -94,9 +94,14 @@ its Windows host connection and exits when that connection closes.
 
 ## Development
 
-Open the repository in Windows VS Code and press **F5** with the **Windows
-host** launch configuration selected. It builds the Windows host, publishes the
-Linux app to the Windows `artifacts` folder, and starts the Windows debugger.
+Open the repository in Windows VS Code and press **F5** with one of these launch
+configurations selected:
+
+- **Debug (rebuild both)** builds the Windows host and publishes Linux.
+- **Debug (rebuild Linux only)** publishes Linux and uses the existing Windows
+  build. Run the full configuration first and after changing Windows code.
+
+Both publish the Linux app to the Windows `artifacts` folder and start the Windows debugger.
 The host runs a temporary copy of the published Linux executable in the selected instance.
 Single-window remote debugging of the Linux process is still to be configured
 and verified.

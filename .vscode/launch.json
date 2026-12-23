@@ -2,10 +2,18 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Windows host",
+            "name": "Debug (rebuild both)",
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
+            "program": "${workspaceFolder}/src/PiWinImage.Windows/bin/x64/Debug/net10.0-windows10.0.26100.0/win-x64/PiWinImage.exe",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Debug (rebuild Linux only)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "publish Linux",
             "program": "${workspaceFolder}/src/PiWinImage.Windows/bin/x64/Debug/net10.0-windows10.0.26100.0/win-x64/PiWinImage.exe",
             "cwd": "${workspaceFolder}"
         }
