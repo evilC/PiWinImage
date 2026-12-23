@@ -33,9 +33,11 @@ service. This is a prototype, not a security boundary or a finished deployment
 design.
 
 The Windows host can identify a USB card reader by asking you to safely eject
-one of its mounted cards. It saves the reader's Bus ID and VID/PID in
-`%LOCALAPPDATA%\PiWinImage\settings.json`. **Bind** checks that the
-device still matches the saved VID/PID and that none of its volumes are mounted
+one of its mounted cards. It saves the reader's Windows device instance ID and
+VID/PID in `%LOCALAPPDATA%\PiWinImage\settings.json` and looks up its current
+Bus ID through usbipd. Older settings without an instance ID require the reader
+to be identified again. **Bind** checks that the device still matches the saved
+identity and that none of its volumes are mounted
 in Windows before requesting administrator approval to bind it with usbipd.
 **Unbind** removes that binding. Binding alone does not attach
 the reader to WSL. The button changes with the reader's current state; use
@@ -57,8 +59,8 @@ automatically. Selection resets when the display is refreshed; imaging operation
 are not implemented yet.
 
 The configured reader is left attached when the service disconnects or the app
-closes. On reconnect, the app assumes that the same attached Bus ID and VID/PID
-belong to it, but verifies the Linux reader mapping; ambiguous matches are
+closes. On reconnect, the app assumes that the same attached instance ID and
+VID/PID belong to it, but verifies the Linux reader mapping; ambiguous matches are
 rejected. **Detach** rechecks the reader and refuses to detach if a filesystem
 is reported mounted in the service's Linux mount namespace or its connection
 cannot be verified. The **Card Reader** tab offers a confirmation-protected

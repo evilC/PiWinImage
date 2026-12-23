@@ -143,8 +143,8 @@ public sealed partial class MainWindow : Window
             ? Visibility.Collapsed
             : Visibility.Visible;
         ReaderPanel.IdentifyReaderButton.IsEnabled = identifying || (!unavailable && ownedReader is null &&
-            (settings.ReaderBusId is null || settings.ReaderVidPid is null || readerBindingState != ReaderBindingState.Unknown));
-        ReaderPanel.RefreshReaderButton.IsEnabled = !unavailable && settings.ReaderBusId is not null && settings.ReaderVidPid is not null;
+            (settings.ReaderInstanceId is null || settings.ReaderVidPid is null || readerBindingState != ReaderBindingState.Unknown));
+        ReaderPanel.RefreshReaderButton.IsEnabled = !unavailable && settings.ReaderInstanceId is not null && settings.ReaderVidPid is not null;
         ReaderPanel.ReaderBindingButton.IsEnabled = !unavailable && ownedReader is null && readerBindingState is (ReaderBindingState.NotShared or ReaderBindingState.Shared or ReaderBindingState.ForceBound);
         ReaderPanel.ReaderBindingButton.Visibility = readerBindingState == ReaderBindingState.Attached ? Visibility.Collapsed : Visibility.Visible;
         ReaderPanel.DetachReaderButton.Visibility = readerBindingState == ReaderBindingState.Attached || ownedReader is not null

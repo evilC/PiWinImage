@@ -10,9 +10,9 @@ namespace PiWinImage.Windows;
 
 public sealed partial class MainWindow
 {
-    private sealed class OwnedReader(string busId, string vidPid, string[] baseline)
+    private sealed class OwnedReader(string instanceId, string vidPid, string[] baseline)
     {
-        public string BusId { get; } = busId;
+        public string InstanceId { get; } = instanceId;
         public string VidPid { get; } = vidPid;
         public string[] Baseline { get; } = baseline;
         public string? ReaderPath { get; set; }
@@ -31,16 +31,16 @@ public sealed partial class MainWindow
     private long deviceEventVersion;
     private Task? cardRefreshTask;
 
-    private async Task AdoptAttachedReaderAsync(string distro, string busId, string vidPid)
+    private async Task AdoptAttachedReaderAsync(string distro, string instanceId, string vidPid)
     {
         try
         {
             ownershipUncertain = false;
             monitorHealthy = true;
             deviceMonitor = await WslDeviceMonitor.StartAsync(distro, DeviceChanged, DeviceMonitorFailed);
-            if (!monitorHealthy || await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.Attached)
+            if (!monitorHealthy || await usbDeviceService.GetReaderBindingStateAsync(instanceId, vidPid) != ReaderBindingState.Attached)
                 throw new InvalidOperationException("The attached reader or device monitor could not be verified.");
-            ownedReader = new OwnedReader(busId, vidPid, []);
+            ownedReader = new OwnedReader(instanceId, vidPid, []);
             QueueCardRefresh();
         }
         catch (Exception ex) when (IsCardError(ex))
@@ -84,7 +84,7 @@ public sealed partial class MainWindow
                 return;
             }
             if (connectedDistro is not string distro || token is null ||
-                settings.ReaderBusId is not string busId || settings.ReaderVidPid is not string vidPid) return;
+                settings.ReaderInstanceId is not string instanceId || settings.ReaderVidPid is not string vidPid) return;
 
             SetCardStatus(null);
             ownershipUncertain = false;
@@ -97,15 +97,15 @@ public sealed partial class MainWindow
             var baseline = JsonSerializer.Deserialize<string[]>(baselineJson) ?? throw new JsonException("Linux USB device list was empty.");
             attachingReader = true;
             usbRemovalDuringAttach = false;
-            await usbDeviceService.AttachReaderAsync(busId, vidPid, distro);
-            ownedReader = new OwnedReader(busId, vidPid, baseline);
+            await usbDeviceService.AttachReaderAsync(instanceId, vidPid, distro);
+            ownedReader = new OwnedReader(instanceId, vidPid, baseline);
             attachingReader = false;
             if (usbRemovalDuringAttach)
             {
                 ownershipUncertain = true;
                 throw new InvalidOperationException("A USB device was removed while attaching; the reader's connection cannot be verified.");
             }
-            if (await usbDeviceService.GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.Attached)
+            if (await usbDeviceService.GetReaderBindingStateAsync(instanceId, vidPid) != ReaderBindingState.Attached)
                 throw new InvalidOperationException("The selected reader did not remain attached after usbipd reported success.");
             if (!monitorHealthy) throw new InvalidOperationException("Linux device monitoring stopped while attaching the reader.");
             QueueCardRefresh();
@@ -235,7 +235,7 @@ public sealed partial class MainWindow
         try
         {
             if (cardRefreshTask is not null) await cardRefreshTask;
-            var state = await usbDeviceService.GetReaderBindingStateAsync(reader.BusId, reader.VidPid);
+            var state = await usbDeviceService.GetReaderBindingStateAsync(reader.InstanceId, reader.VidPid);
             if (state is ReaderBindingState.ForceBound or ReaderBindingState.Shared)
             {
                 await ReleaseOwnedReaderAsync();
@@ -252,7 +252,7 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("A filesystem on the reader is mounted in WSL. Unmount it before detaching.");
             if (!monitorHealthy || version != deviceEventVersion)
                 throw new InvalidOperationException("The reader changed while checking whether it was safe to detach. Try again.");
-            await usbDeviceService.DetachReaderAsync(reader.BusId, reader.VidPid);
+            await usbDeviceService.DetachReaderAsync(reader.InstanceId, reader.VidPid);
             await ReleaseOwnedReaderAsync();
             return true;
         }

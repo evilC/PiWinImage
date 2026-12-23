@@ -13,6 +13,17 @@ internal enum ReaderBindingState
 
 internal static class ReaderBindingStateEvaluator
 {
+    public static UsbDeviceSnapshot? FindReader(IEnumerable<UsbDeviceSnapshot> devices, string instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+            throw new InvalidOperationException("The saved reader instance ID is missing.");
+        var matches = devices.Where(device =>
+            string.Equals(device.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        if (matches.Length > 1)
+            throw new InvalidOperationException("Multiple USB devices have the configured reader instance ID.");
+        return matches.SingleOrDefault();
+    }
+
     public static ReaderBindingState Evaluate(UsbDeviceSnapshot? reader, string expectedVidPid)
     {
         if (reader is null) return ReaderBindingState.Missing;

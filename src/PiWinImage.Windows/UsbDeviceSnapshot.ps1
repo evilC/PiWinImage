@@ -19,56 +19,53 @@ function Get-UsbAncestor {
     return $null
 }
 
-$usbipdOutput = @(& usbipd list 2>&1)
+$usbipdOutput = @(& usbipd state 2>&1)
 if ($LASTEXITCODE -ne 0) {
-    throw "usbipd list failed: $($usbipdOutput -join [Environment]::NewLine)"
+    throw "usbipd state failed: $($usbipdOutput -join [Environment]::NewLine)"
 }
 
 $usbipdDevices = @{}
+$pnpByInstanceId = @{}
 $mappingErrors = [System.Collections.Generic.List[string]]::new()
-foreach ($line in $usbipdOutput) {
-    if ([string]$line -match '^\s*(?<busId>\d+-[\d.]+)\s+(?<vidPid>[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4})\s+(?<description>.+?)\s+(?<state>Not shared|Shared(?: \(forced\))?|Attached)\s*$') {
-        $busId = $Matches.busId
-        $usbipdDevices[$busId] = [pscustomobject]@{
-            BusId = $busId
-            VidPid = $Matches.vidPid.ToUpperInvariant()
-            Description = $Matches.description.Trim()
-            State = $Matches.state
-            InstanceId = $null
-            IsMassStorage = $false
-            Disks = [System.Collections.Generic.List[object]]::new()
-        }
+try {
+    $usbipdState = ($usbipdOutput -join [Environment]::NewLine) | ConvertFrom-Json
+}
+catch {
+    throw "usbipd state returned invalid JSON: $($_.Exception.Message)"
+}
+if ($null -eq $usbipdState -or $null -eq $usbipdState.Devices) {
+    throw 'usbipd state returned no device list.'
+}
+foreach ($entry in $usbipdState.Devices) {
+    if (-not $entry.BusId) { continue }
+    if ($entry.BusId -notmatch '^\d+-[\d.]+$' -or
+        $entry.InstanceId -notmatch '^USB\\VID_(?<vid>[0-9A-F]{4})&PID_(?<pid>[0-9A-F]{4})\\') {
+        throw 'usbipd state returned a connected device with an invalid identity.'
     }
+    $vidPid = "$($Matches.vid):$($Matches.pid)".ToUpperInvariant()
+    if ($usbipdDevices.ContainsKey([string]$entry.BusId) -or $pnpByInstanceId.ContainsKey([string]$entry.InstanceId)) {
+        throw 'usbipd state returned a duplicate device identity.'
+    }
+    $device = [pscustomobject]@{
+        BusId = [string]$entry.BusId
+        VidPid = $vidPid
+        Description = [string]$entry.Description
+        State = if ($entry.ClientIPAddress) { 'Attached' } elseif ($entry.PersistedGuid) {
+            if ($entry.IsForced) { 'Shared (forced)' } else { 'Shared' }
+        } else { 'Not shared' }
+        InstanceId = [string]$entry.InstanceId
+        IsMassStorage = $false
+        Disks = [System.Collections.Generic.List[object]]::new()
+    }
+    $usbipdDevices[$device.BusId] = $device
+    $pnpByInstanceId[$device.InstanceId] = $device
 }
 
 $pnpUsbDevices = @(Get-PnpDevice -Class USB -PresentOnly)
-$pnpByInstanceId = @{}
 foreach ($pnpDevice in $pnpUsbDevices) {
-    if ($pnpDevice.InstanceId -notmatch '^USB\\VID_(?<vid>[0-9A-F]{4})&PID_(?<pid>[0-9A-F]{4})\\') {
-        continue
+    if ($pnpByInstanceId.ContainsKey($pnpDevice.InstanceId)) {
+        $pnpByInstanceId[$pnpDevice.InstanceId].IsMassStorage = $pnpDevice.FriendlyName -match 'Mass Storage'
     }
-    $vidPid = "$($Matches.vid):$($Matches.pid)"
-
-    $location = Get-PnpDeviceProperty -InstanceId $pnpDevice.InstanceId -KeyName DEVPKEY_Device_LocationInfo -ErrorAction SilentlyContinue
-    if ($null -eq $location -or [string]$location.Data -notmatch 'Port_#(?<port>\d+)\.Hub_#(?<hub>\d+)') {
-        if ($pnpDevice.FriendlyName -match 'Mass Storage') {
-            $mappingErrors.Add("Could not determine the USB location for '$($pnpDevice.FriendlyName)'.")
-        }
-        continue
-    }
-
-    $busId = "$([int]$Matches.hub)-$([int]$Matches.port)"
-    if (-not $usbipdDevices.ContainsKey($busId)) {
-        continue
-    }
-
-    $device = $usbipdDevices[$busId]
-    if ($device.VidPid -ne $vidPid) {
-        continue
-    }
-    $device.InstanceId = $pnpDevice.InstanceId
-    $device.IsMassStorage = $pnpDevice.FriendlyName -match 'Mass Storage'
-    $pnpByInstanceId[$pnpDevice.InstanceId] = $device
 }
 
 $usbDiskNumbers = @{}

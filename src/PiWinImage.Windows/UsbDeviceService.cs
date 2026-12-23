@@ -7,11 +7,14 @@ namespace PiWinImage.Windows;
 
 internal sealed class UsbDeviceService
 {
-    public async Task<ReaderBindingState> GetReaderBindingStateAsync(string busId, string vidPid, CancellationToken cancellationToken = default)
+    public async Task<UsbDeviceSnapshot?> GetReaderAsync(string instanceId, CancellationToken cancellationToken = default)
     {
         var devices = await GetDeviceSnapshotAsync(cancellationToken);
-        return ReaderBindingStateEvaluator.Evaluate(FindReader(devices, busId), vidPid);
+        return ReaderBindingStateEvaluator.FindReader(devices, instanceId);
     }
+
+    public async Task<ReaderBindingState> GetReaderBindingStateAsync(string instanceId, string vidPid, CancellationToken cancellationToken = default) =>
+        ReaderBindingStateEvaluator.Evaluate(await GetReaderAsync(instanceId, cancellationToken), vidPid);
 
     public async Task<UsbDeviceSnapshot> IdentifyReaderAsync(
         CancellationToken cancellationToken,
@@ -55,19 +58,23 @@ internal sealed class UsbDeviceService
 
             var identified = baseline.FirstOrDefault(device =>
                 string.Equals(device.BusId, removedBusIds[0], StringComparison.OrdinalIgnoreCase));
-            if (identified is null || !identified.IsMassStorage)
+            if (identified is null || !identified.IsMassStorage || string.IsNullOrWhiteSpace(identified.InstanceId))
                 throw new InvalidOperationException("The changed volume could not be matched to a USB mass-storage reader.");
+            var currentReader = ReaderBindingStateEvaluator.FindReader(current, identified.InstanceId);
+            if (currentReader is null || !string.Equals(currentReader.BusId, identified.BusId, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(currentReader.VidPid, identified.VidPid, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The reader changed during identification. Start again.");
 
             return identified;
         }
     }
 
-    public async Task ForceBindReaderAsync(string busId, string vidPid)
+    public async Task ForceBindReaderAsync(string instanceId, string vidPid)
     {
-        var devices = await GetDeviceSnapshotAsync();
-        var reader = FindReader(devices, busId);
+        var reader = await GetReaderAsync(instanceId);
         if (reader is null)
-            throw new InvalidOperationException($"No USB device is currently connected at Bus ID {busId}.");
+            throw new InvalidOperationException("The configured USB reader is not connected.");
+        var busId = reader.BusId;
         if (!string.Equals(reader.VidPid, vidPid, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The device at Bus ID {busId} has changed from {vidPid} to {reader.VidPid}. Identify the reader again before binding.");
         if (!reader.IsMassStorage)
@@ -92,44 +99,44 @@ internal sealed class UsbDeviceService
         }
 
         await RunUsbipdElevatedAsync("bind --force", busId);
-        var updated = await GetDeviceSnapshotAsync();
-        var boundReader = FindReader(updated, busId);
+        var boundReader = await GetReaderAsync(instanceId);
         if (ReaderBindingStateEvaluator.Evaluate(boundReader, vidPid) is not (ReaderBindingState.Shared or ReaderBindingState.ForceBound))
             throw new InvalidOperationException($"Binding completed, but usbipd did not report Bus ID {busId} as shared. Check its current state before retrying.");
     }
 
-    public async Task RestoreWindowsAccessAsync(string busId, string vidPid)
+    public async Task RestoreWindowsAccessAsync(string instanceId, string vidPid)
     {
-        var devices = await GetDeviceSnapshotAsync();
-        var reader = FindReader(devices, busId);
+        var reader = await GetReaderAsync(instanceId);
         if (reader is null)
-            throw new InvalidOperationException($"No USB device is currently connected at Bus ID {busId}.");
+            throw new InvalidOperationException("The configured USB reader is not connected.");
+        var busId = reader.BusId;
         if (!string.Equals(reader.VidPid, vidPid, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The device at Bus ID {busId} has changed. Re-identify it before restoring Windows access.");
         if (ReaderBindingStateEvaluator.Evaluate(reader, vidPid) is not (ReaderBindingState.Shared or ReaderBindingState.ForceBound))
             throw new InvalidOperationException("The reader is no longer shared without being attached. Refresh its status before restoring Windows access.");
 
         await RunUsbipdElevatedAsync("unbind", busId);
-        var updated = await GetDeviceSnapshotAsync();
-        if (ReaderBindingStateEvaluator.Evaluate(FindReader(updated, busId), vidPid) != ReaderBindingState.NotShared)
+        if (await GetReaderBindingStateAsync(instanceId, vidPid) != ReaderBindingState.NotShared)
             throw new InvalidOperationException($"Unbinding completed, but usbipd did not report Bus ID {busId} as not shared. Check its current state before retrying.");
     }
 
-    public async Task AttachReaderAsync(string busId, string vidPid, string distro)
+    public async Task AttachReaderAsync(string instanceId, string vidPid, string distro)
     {
-        if (await GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.ForceBound)
+        var reader = await GetReaderAsync(instanceId);
+        if (ReaderBindingStateEvaluator.Evaluate(reader, vidPid) != ReaderBindingState.ForceBound || reader is null)
             throw new InvalidOperationException("The selected reader is not force-bound and unattached. Refresh its state before inspecting.");
 
-        await RunUsbipdAsync("attach", "--wsl", distro, "--busid", busId);
+        await RunUsbipdAsync("attach", "--wsl", distro, "--busid", reader.BusId);
     }
 
-    public async Task DetachReaderAsync(string busId, string vidPid)
+    public async Task DetachReaderAsync(string instanceId, string vidPid)
     {
-        if (await GetReaderBindingStateAsync(busId, vidPid) != ReaderBindingState.Attached)
+        var reader = await GetReaderAsync(instanceId);
+        if (ReaderBindingStateEvaluator.Evaluate(reader, vidPid) != ReaderBindingState.Attached || reader is null)
             throw new InvalidOperationException("The selected reader is no longer attached, or its identity cannot be verified. Refresh its state.");
 
-        await RunUsbipdAsync("detach", "--busid", busId);
-        if (await GetReaderBindingStateAsync(busId, vidPid) is not (ReaderBindingState.Shared or ReaderBindingState.ForceBound))
+        await RunUsbipdAsync("detach", "--busid", reader.BusId);
+        if (await GetReaderBindingStateAsync(instanceId, vidPid) is not (ReaderBindingState.Shared or ReaderBindingState.ForceBound))
             throw new InvalidOperationException("usbipd completed detach, but the reader is not reported as shared and unattached. Check its state.");
     }
 
@@ -157,10 +164,6 @@ internal sealed class UsbDeviceService
             throw new InvalidOperationException($"usbipd exited with code {process.ExitCode}: {details}");
         }
     }
-
-    private static UsbDeviceSnapshot? FindReader(IEnumerable<UsbDeviceSnapshot> devices, string busId) =>
-        devices.FirstOrDefault(device =>
-            string.Equals(device.BusId, busId, StringComparison.OrdinalIgnoreCase));
 
     private static async Task<List<UsbDeviceSnapshot>> GetDeviceSnapshotAsync(CancellationToken cancellationToken = default)
     {

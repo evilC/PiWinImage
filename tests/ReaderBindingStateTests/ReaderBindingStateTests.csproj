@@ -7,8 +7,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\PiWinImage.Windows\ReaderBindingState.cs" Link="ReaderBindingState.cs" />
+    <Compile Include="..\..\src\PiWinImage.Windows\AppSettings.cs" Link="AppSettings.cs" />
+    <Compile Include="..\..\src\PiWinImage.Windows\UsbDeviceService.cs" Link="UsbDeviceService.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\UsbDeviceSnapshot.cs" Link="UsbDeviceSnapshot.cs" />
+    <Compile Include="..\..\src\PiWinImage.Windows\UsbDeviceSnapshotResult.cs" Link="UsbDeviceSnapshotResult.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\UsbDiskSnapshot.cs" Link="UsbDiskSnapshot.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\UsbVolumeSnapshot.cs" Link="UsbVolumeSnapshot.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\src\PiWinImage.Windows\UsbDeviceSnapshot.ps1" Link="UsbDeviceSnapshot.ps1" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

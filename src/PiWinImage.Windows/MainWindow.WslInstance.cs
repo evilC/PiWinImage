@@ -192,8 +192,8 @@ public sealed partial class MainWindow
             WslPanel.StatusText.Text = $"Connected to {distro}.";
             await RefreshReaderStateAsync();
             if (readerBindingState == ReaderBindingState.Attached &&
-                settings.ReaderBusId is string busId && settings.ReaderVidPid is string vidPid)
-                await AdoptAttachedReaderAsync(distro, busId, vidPid);
+                settings.ReaderInstanceId is string instanceId && settings.ReaderVidPid is string vidPid)
+                await AdoptAttachedReaderAsync(distro, instanceId, vidPid);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException or UnauthorizedAccessException or HttpRequestException or COMException)
         {
