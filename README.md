@@ -56,7 +56,9 @@ enumerated. Filesystem details may be unknown if the Linux user lacks
 device read permission. The app does not mount or write to cards. WSL and other
 software may access an attached device, which is visible across WSL 2 instances.
 Choose a card when multiple slots contain cards; a single card is selected
-automatically. Selection resets when the display is refreshed; imaging operations
+automatically. Each reported partition has an inclusion checkbox, checked by
+default. Card and partition selections reset when the display is refreshed;
+the checkboxes are not yet connected to a backup operation. Imaging operations
 are not implemented yet.
 
 The configured reader is left attached when the service disconnects or the app

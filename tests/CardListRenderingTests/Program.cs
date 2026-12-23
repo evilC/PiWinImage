@@ -8,15 +8,18 @@ using PiWinImage.Linux.Components.Pages;
 
 var empty = Disk("sda", 0);
 var first = Disk("sdb", 32L * 1024 * 1024 * 1024,
-    [Partition("sdb1", 8L * 1024 * 1024 * 1024, "boot", "vfat", "1234-ABCD")]);
+    [Partition("sdb1", 8L * 1024 * 1024 * 1024, "boot", "vfat", "1234-ABCD"),
+     Partition("sdb2", 24L * 1024 * 1024 * 1024, "root", "ext4", "5678-EFGH")]);
 var second = Disk("sdc", 16L * 1024 * 1024 * 1024);
+var third = Disk("sdd", 16L * 1024 * 1024 * 1024,
+    [Partition("sdd1", 16L * 1024 * 1024 * 1024, "data", "ext4", "9876-ZYXW")]);
 
 var noCards = await RenderAsync([empty]);
 if (!noCards.Contains("No cards detected.") || noCards.Contains("type=\"radio\""))
     throw new Exception("Empty slots must not be selectable.");
 
 var single = await RenderAsync([empty, first]);
-var singleRadios = Regex.Matches(single, "<input\\b[^>]*>");
+var singleRadios = Regex.Matches(single, "<input\\b[^>]*type=\"radio\"[^>]*>");
 if (singleRadios.Count != 1 || !singleRadios[0].Value.Contains("checked") ||
     !single.Contains("Slot 2") || single.Contains("Slot 1"))
     throw new Exception("The only populated slot must be selected and retain its slot number.");
@@ -26,22 +29,32 @@ if (!single.Contains("for=\"card-slot-1\"") ||
 if (!single.Contains("Capacity: 32 GiB; partition table: dos") ||
     !single.Contains("8 GiB") || single.Contains("bytes"))
     throw new Exception("Sizes must be displayed in GiB without byte counts.");
-var headers = new[] { "<th>Label</th>", "<th>Filesystem</th>", "<th>Size</th>", "<th>UUID</th>" };
+var headers = new[] { "<th>Include</th>", "<th>Label</th>", "<th>Filesystem</th>", "<th>Size</th>", "<th>UUID</th>" };
 var positions = headers.Select(header => single.IndexOf(header, StringComparison.Ordinal)).ToArray();
 if (positions.Any(index => index < 0) || !positions.SequenceEqual(positions.Order()))
     throw new Exception("Partition columns are missing or out of order.");
 var visibleText = Regex.Replace(single, "<[^>]*>", "");
 if (visibleText.Contains("sdb") || !visibleText.Contains("boot") || !visibleText.Contains("1234-ABCD"))
     throw new Exception("Partition identifiers must be hidden while card metadata remains visible.");
+var checkboxes = Regex.Matches(single, "<input\\b[^>]*type=\"checkbox\"[^>]*>");
+if (checkboxes.Count != 2 || checkboxes.Any(box => !box.Value.Contains("checked") ||
+    !box.Value.Contains("name=\"selected-partition\"") || !box.Value.Contains("aria-label=\"Include partition ")))
+    throw new Exception("Every partition must have an accessible, checked inclusion checkbox.");
+if (!checkboxes[0].Value.Contains("value=\"/dev/sdb1\"") || !checkboxes[1].Value.Contains("value=\"/dev/sdb2\""))
+    throw new Exception("Each checkbox must identify its partition.");
 
-var multiple = await RenderAsync([empty, first, second]);
-var radios = Regex.Matches(multiple, "<input\\b[^>]*>");
-if (radios.Count != 2 || radios.Any(radio => radio.Value.Contains("checked")) ||
+var multiple = await RenderAsync([empty, first, second, third]);
+var radios = Regex.Matches(multiple, "<input\\b[^>]*type=\"radio\"[^>]*>");
+if (radios.Count != 3 || radios.Any(radio => radio.Value.Contains("checked")) ||
     radios.Any(radio => !radio.Value.Contains("name=\"selected-card\"")) ||
-    !multiple.Contains("Slot 2") || !multiple.Contains("Slot 3"))
+    !multiple.Contains("Slot 2") || !multiple.Contains("Slot 3") || !multiple.Contains("Slot 4"))
     throw new Exception("Multiple populated slots must form an unselected radio group.");
 if (!multiple.Contains("No partitions reported.") || !multiple.Contains("16 GiB"))
     throw new Exception("Unpartitioned cards must still show their information.");
+var multipleCheckboxes = Regex.Matches(multiple, "<input\\b[^>]*type=\"checkbox\"[^>]*>");
+if (multipleCheckboxes.Count != 3 || multipleCheckboxes.Any(box => !box.Value.Contains("checked")) ||
+    !multipleCheckboxes[2].Value.Contains("value=\"/dev/sdd1\""))
+    throw new Exception("Partitions on each card must be checked, without a checkbox for an unpartitioned card.");
 
 Console.WriteLine("Card list rendering tests passed.");
 
