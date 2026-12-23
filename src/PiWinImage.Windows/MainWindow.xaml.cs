@@ -38,6 +38,8 @@ public sealed partial class MainWindow : Window
         BackupPanel.AddBackupLocationButton.Click += AddBackupLocation_Click;
         BackupPanel.RemoveBackupLocationButton.Click += RemoveBackupLocation_Click;
         BackupPanel.ChooseBackupDestinationButton.Click += ChooseBackupDestination_Click;
+        BackupPanel.StartBackupButton.Click += StartBackup_Click;
+        BackupPanel.CancelBackupButton.Click += CancelBackup_Click;
         ReaderPanel.IdentifyReaderButton.Click += IdentifyReader_Click;
         ReaderPanel.ReaderBindingButton.Click += ReaderBinding_Click;
         ReaderPanel.DetachReaderButton.Click += DetachReader_Click;
@@ -144,7 +146,7 @@ public sealed partial class MainWindow : Window
     {
         busy = value;
         if (!value && !starting && !backupLocationBusy) WindowStatusText.Visibility = Visibility.Collapsed;
-        var unavailable = value || starting;
+        var unavailable = value || starting || backupCancellation is not null;
         UpdateBackupLocationControls();
         WslPanel.RefreshButton.IsEnabled = !unavailable;
         WslPanel.ConnectButton.IsEnabled = !unavailable;
@@ -192,7 +194,7 @@ public sealed partial class MainWindow : Window
     {
         if (closing) return;
         args.Cancel = true;
-        if (busy || starting || backupLocationBusy)
+        if (busy || starting || backupLocationBusy || backupCancellation is not null)
         {
             WindowStatusText.Text = "Please wait for the current operation to finish before closing.";
             WindowStatusText.Visibility = Visibility.Visible;

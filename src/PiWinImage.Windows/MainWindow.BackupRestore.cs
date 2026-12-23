@@ -147,6 +147,14 @@ public sealed partial class MainWindow
             var absolutePath = "/sys" + path;
             if (absolutePath != readerPath && !absolutePath.StartsWith(readerPath + "/", StringComparison.Ordinal)) return;
         }
+        if (backupCancellation is not null)
+        {
+            deviceEventVersion++;
+            if (action == "remove") BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            ownershipUncertain |= subsystem == "usb" && action == "remove";
+            backupCancellation.Cancel();
+            return;
+        }
         if (subsystem == "usb" && action == "remove" &&
             (reader.ReaderPath is null || "/sys" + path == reader.ReaderPath))
         {
@@ -166,6 +174,7 @@ public sealed partial class MainWindow
 
     private void DeviceMonitorFailed(string message)
     {
+        backupCancellation?.Cancel();
         monitorHealthy = false;
         deviceEventVersion++;
         if (ownedReader is not null)
@@ -208,6 +217,7 @@ public sealed partial class MainWindow
                 SetCardProgress(CardProgress.None);
                 BackupPanel.Browser.Visibility = Visibility.Visible;
                 SetCardViewInteractive(true);
+                UpdateBackupButton(busy || starting || backupCancellation is not null);
                 SetCardStatus(result.Mounted
                     ? "A filesystem is mounted; it must be unmounted before detaching."
                     : null, InfoBarSeverity.Warning);

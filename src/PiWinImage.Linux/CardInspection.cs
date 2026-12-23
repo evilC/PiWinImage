@@ -160,7 +160,7 @@ public sealed class CardInspection
             RedirectStandardError = true
         };
         foreach (var argument in new[] { "--all", "--json", "--bytes", "--output",
-            "NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,UUID,PTTYPE,MODEL,MOUNTPOINTS", "/dev/" + disk })
+            "NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,UUID,PTTYPE,MODEL,MOUNTPOINTS,START", "/dev/" + disk })
             info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start lsblk.");
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
@@ -192,4 +192,4 @@ public sealed record CardSnapshot(DateTimeOffset InspectedAt, IReadOnlyList<Bloc
 public sealed record BlockDeviceList([property: JsonPropertyName("blockdevices")] List<BlockDevice> BlockDevices);
 public sealed record BlockDevice(
     string Name, string Path, long Size, string Type, string? FsType, string? Label,
-    string? Uuid, string? PtType, string? Model, string?[]? Mountpoints, List<BlockDevice>? Children);
+    string? Uuid, string? PtType, string? Model, string?[]? Mountpoints, List<BlockDevice>? Children, long? Start = null);

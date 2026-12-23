@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\PiWinImage.Linux\PiWinImage.Linux.csproj" />
+    <Compile Include="..\..\src\PiWinImage.Windows\BackupUiSelection.cs" Link="BackupUiSelection.cs" />
   </ItemGroup>
 </Project>

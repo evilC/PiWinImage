@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\PiWinImage.Linux\BackupRequest.cs" Link="BackupRequest.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\BackupWorker.cs" Link="BackupWorker.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\CardInspection.cs" Link="CardInspection.cs" />
+  </ItemGroup>
+</Project>

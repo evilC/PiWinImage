@@ -1,10 +1,12 @@
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PiWinImage.Linux;
 using PiWinImage.Linux.Components.Pages;
+using PiWinImage.Windows;
 
 var empty = Disk("sda", 0);
 var first = Disk("sdb", 32L * 1024 * 1024 * 1024,
@@ -42,6 +44,38 @@ if (checkboxes.Count != 2 || checkboxes.Any(box => !box.Value.Contains("checked"
     throw new Exception("Every partition must have an accessible, checked inclusion checkbox.");
 if (!checkboxes[0].Value.Contains("value=\"/dev/sdb1\"") || !checkboxes[1].Value.Contains("value=\"/dev/sdb2\""))
     throw new Exception("Each checkbox must identify its partition.");
+if (!singleRadios[0].Value.Contains("data-size=\"34359738368\"") ||
+    !singleRadios[0].Value.Contains("data-partition-table=\"dos\"") ||
+    !checkboxes[0].Value.Contains("data-size=\"8589934592\"") ||
+    !checkboxes[0].Value.Contains("data-start=\"2048\"") ||
+    !checkboxes[0].Value.Contains("data-filesystem=\"vfat\"") ||
+    !checkboxes[0].Value.Contains("data-uuid=\"1234-ABCD\""))
+    throw new Exception("The card controls must carry their backup revalidation metadata.");
+
+var json = """
+    {"Path":"/dev/sdz","Size":"9007199254740993","PartitionTable":"dos","Partitions":[
+      {"Path":"/dev/sdz1","Size":"268435456","Start":"2048","FsType":"vfat","Uuid":"1234"},
+      {"Path":"/dev/sdz2","Size":"63586941952","Start":"526336","FsType":"ext4","Uuid":"abcd"}
+    ]}
+    """;
+var selection = JsonSerializer.Deserialize(json, BackupJsonContext.Default.BackupUiSelection)
+    ?? throw new Exception("Backup selection was not deserialized.");
+var selectedRoot = selection.Partitions[1].ToSelection();
+if (selection.Size != 9007199254740993 || selectedRoot.Size != 63586941952 || selectedRoot.Start != 526336)
+    throw new Exception("Backup metadata must preserve exact card and partition geometry.");
+var request = new BackupRequest("1234:5678", [], "/sys/devices/test", "1:2", selection.Path,
+    selection.Size, selection.PartitionTable, selection.Partitions.Select(part => part.ToSelection()).ToArray());
+var roundTrip = JsonSerializer.Deserialize(
+    JsonSerializer.Serialize(request, BackupJsonContext.Default.BackupRequest),
+    BackupJsonContext.Default.BackupRequest);
+if (roundTrip?.Partitions[1].Size != 63586941952 || roundTrip.DiskSize != 9007199254740993)
+    throw new Exception("The worker request must preserve the selected geometry.");
+try
+{
+    JsonSerializer.Deserialize(json.Replace("\"63586941952\"", "\"6.3586941952e10\""), BackupJsonContext.Default.BackupUiSelection);
+    throw new Exception("Invalid integer metadata must be rejected.");
+}
+catch (JsonException) { }
 
 var multiple = await RenderAsync([empty, first, second, third]);
 var radios = Regex.Matches(multiple, "<input\\b[^>]*type=\"radio\"[^>]*>");
@@ -62,7 +96,7 @@ static BlockDevice Disk(string name, long size, List<BlockDevice>? children = nu
     new(name, "/dev/" + name, size, "disk", null, null, null, "dos", "MassStorageClass", [null], children);
 
 static BlockDevice Partition(string name, long size, string label, string fsType, string uuid) =>
-    new(name, "/dev/" + name, size, "part", fsType, label, uuid, null, null, [null], null);
+    new(name, "/dev/" + name, size, "part", fsType, label, uuid, null, null, [null], null, 2048);
 
 static async Task<string> RenderAsync(IReadOnlyList<BlockDevice> devices)
 {

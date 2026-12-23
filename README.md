@@ -1,8 +1,8 @@
 # PiWinImage
 
 A prototype Windows host and Linux UI for a Raspberry Pi SD-card imaging app.
-This is **not yet an imaging tool**: it can inspect card metadata, but cannot
-back up or restore cards. It does not install packages.
+It can create partition backups, but cannot yet restore them. It does not install
+packages.
 
 ## Run the prototype
 
@@ -57,11 +57,11 @@ device read permission. The app does not mount or write to cards. WSL and other
 software may access an attached device, which is visible across WSL 2 instances.
 Choose a card when multiple slots contain cards; a single card is selected
 automatically. Each reported partition has an inclusion checkbox, checked by
-default. Card and partition selections reset when the display is refreshed;
-the checkboxes are not yet connected to a backup operation. Imaging operations
-are not implemented yet.
+default. A completed backup retains the selection if no reader change was
+detected. Card and partition selections reset when the display is refreshed,
+such as after a detected card change.
 
-For a future backup, use **+** to save a named parent folder or select **None
+For a backup, use **+** to save a named parent folder or select **None
 (This PC)** to browse without one. The selected parent is remembered between
 launches. **Choose folder...** opens a Save As dialog
 at the saved parent (or initially at This PC): navigate to a parent and enter
@@ -70,6 +70,24 @@ its name into that field, then edit it for the new backup. Windows may remember
 the last visited folder when no parent is selected. Selecting a destination
 does not create it or start a backup. Saved locations can be removed with **-**
 without deleting their folders.
+
+With exactly one card in the reader, select the partitions and a new local
+Windows destination, then choose **Back up selected partitions**. The Linux
+backup worker runs as root in the selected WSL instance; the web service
+continues to run as the default user. It checks the reader, partition geometry,
+and mount state before imaging, and rechecks the source during and after the
+backup. It writes the CLI-style partition table, partclone images, manifest,
+and checksums directly to the chosen Windows folder. Only selected partitions
+are imaged; the partition table still describes the entire card. Required
+Linux tools include `sfdisk`, `lsblk`, `blkid`, `zstd`, and the appropriate
+`partclone` filesystem tools. Unsupported filesystems are rejected.
+
+Cancel a running backup with **Cancel backup**. A failed or cancelled backup
+is left in place for inspection and normally contains `INCOMPLETE.txt`; do not
+restore it. Older CLI restore scripts do not check for this marker. The app
+does not overwrite an existing destination. Reader event monitoring and
+metadata checks reduce risk but cannot prove physical card identity or prevent
+other software from changing the device while a backup is running.
 
 The configured reader is left attached when the service disconnects or the app
 closes. On reconnect, the app assumes that the same attached instance ID and
@@ -92,7 +110,7 @@ At startup, the reader state is checked in parallel with WSL discovery and
 auto-connect.
 
 The Linux publish lives on Windows storage in `artifacts`, not in the WSL
-virtual disk. No backups are created by the prototype.
+virtual disk.
 Build and publish output can be regenerated and is not committed.
 Each connection uses a separate temporary copy of the Linux publish so WSL
 cannot reuse an older mapped assembly. The copy is removed after a clean
@@ -152,6 +170,18 @@ dotnet run --project .\tests\DeviceMonitorTests\DeviceMonitorTests.csproj -- --w
 The second command also starts and stops a real WSL event monitor, without
 attaching or changing devices.
 
-The intended next steps are a fresh Ubuntu WSL 2 test instance, an opt-in
-dependency installer, and safe virtual-disk tests. Existing CLI backups are
-intended to be supported, but backup and restore are not implemented yet.
+To test the backup worker using disposable filesystem image files (requires
+`sfdisk`, `mkfs.ext4`, `debugfs`, `partclone.ext4`, and `zstd` in WSL):
+
+```powershell
+dotnet publish .\tests\BackupWorkerTests\BackupWorkerTests.csproj -r linux-x64 --self-contained true -o .\tests\BackupWorkerTests\bin\linux-test
+$testBinary = wsl.exe -d Ubuntu --exec wslpath -u (Resolve-Path .\tests\BackupWorkerTests\bin\linux-test\BackupWorkerTests).Path
+wsl.exe -d Ubuntu --exec $testBinary
+.\tests\Smoke-BackupWorker.ps1 -Distro Ubuntu
+```
+
+The smoke test uses the published app in `artifacts\linux-x64` and launches
+its worker as WSL root, but does not image a physical card.
+
+The intended next steps include a fresh Ubuntu WSL 2 test instance, an opt-in
+dependency installer, and restore support for existing CLI backups.

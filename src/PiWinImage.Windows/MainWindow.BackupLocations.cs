@@ -19,11 +19,12 @@ public sealed partial class MainWindow
 
     private void UpdateBackupLocationControls()
     {
-        var available = !backupLocationBusy && !closing;
+        var available = !backupLocationBusy && !closing && backupCancellation is null;
         BackupPanel.BackupLocationPicker.IsEnabled = available;
         BackupPanel.AddBackupLocationButton.IsEnabled = available;
         BackupPanel.RemoveBackupLocationButton.IsEnabled = available && SelectedBackupLocationPath() is not null;
         BackupPanel.ChooseBackupDestinationButton.IsEnabled = available;
+        UpdateBackupButton(busy || starting || backupCancellation is not null);
     }
 
     private string? SelectedBackupLocationPath() =>

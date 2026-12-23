@@ -1,22 +1,44 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using PiWinImage.Linux;
 using PiWinImage.Linux.Components;
 
+if (!OperatingSystem.IsLinux())
+{
+    Console.Error.WriteLine("The Linux service must run in WSL.");
+    return 1;
+}
+if (args is ["--backup-job"])
+{
+    try
+    {
+        Console.WriteLine("PIWINIMAGE_BACKUP_READY");
+        var line = await Console.In.ReadLineAsync() ?? throw new InvalidOperationException("Backup request was not provided.");
+        var request = JsonSerializer.Deserialize<BackupRequest>(line)
+            ?? throw new InvalidOperationException("Backup request was invalid.");
+        var destination = Environment.GetEnvironmentVariable("PIWINIMAGE_BACKUP_DESTINATION")
+            ?? throw new InvalidOperationException("Backup destination was not provided.");
+        var cancellation = new CancellationTokenSource();
+        _ = Task.Run(() => CancelOnInputClosedAsync(cancellation));
+        await new BackupWorker(request, destination).RunAsync(cancellation.Token);
+        return 0;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
+        ArgumentException or System.ComponentModel.Win32Exception or JsonException or OperationCanceledException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
 var token = Environment.GetEnvironmentVariable("PIWINIMAGE_TOKEN");
 if (string.IsNullOrWhiteSpace(token))
 {
     Console.Error.WriteLine("PIWINIMAGE_TOKEN is required; start this service from the Windows host.");
-    return 1;
-}
-
-if (!OperatingSystem.IsLinux())
-{
-    Console.Error.WriteLine("The Linux service must run in WSL.");
     return 1;
 }
 if (args is ["--start-service"])
@@ -152,4 +174,18 @@ static async Task WatchHostAsync(IHostApplicationLifetime lifetime)
         Console.Error.WriteLine($"Lost the Windows host connection: {ex.Message}");
     }
     if (!lifetime.ApplicationStopping.IsCancellationRequested) lifetime.StopApplication();
+}
+
+static async Task CancelOnInputClosedAsync(CancellationTokenSource cancellation)
+{
+    try
+    {
+        var buffer = new char[1];
+        while (await Console.In.ReadAsync(buffer) != 0) { }
+        cancellation.Cancel();
+    }
+    catch (IOException)
+    {
+        cancellation.Cancel();
+    }
 }
