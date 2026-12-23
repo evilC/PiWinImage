@@ -9,7 +9,29 @@ internal sealed class UsbDeviceService
 {
     public async Task<UsbDeviceSnapshot?> GetReaderAsync(string instanceId, CancellationToken cancellationToken = default)
     {
-        var devices = await GetDeviceSnapshotAsync(cancellationToken);
+        var info = new ProcessStartInfo("usbipd.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        info.ArgumentList.Add("state");
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start usbipd.");
+        var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        try { await process.WaitForExitAsync(cancellationToken); }
+        catch (OperationCanceledException)
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            throw;
+        }
+        var output = await outputTask;
+        var error = await errorTask;
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"usbipd state failed ({process.ExitCode}): " +
+                (string.IsNullOrWhiteSpace(error) ? output.Trim() : error.Trim()));
+        var devices = UsbipdStateParser.Parse(output);
         return ReaderBindingStateEvaluator.FindReader(devices, instanceId);
     }
 
@@ -71,7 +93,7 @@ internal sealed class UsbDeviceService
 
     public async Task ForceBindReaderAsync(string instanceId, string vidPid)
     {
-        var reader = await GetReaderAsync(instanceId);
+        var reader = ReaderBindingStateEvaluator.FindReader(await GetDeviceSnapshotAsync(), instanceId);
         if (reader is null)
             throw new InvalidOperationException("The configured USB reader is not connected.");
         var busId = reader.BusId;

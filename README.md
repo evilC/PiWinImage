@@ -51,7 +51,8 @@ the reader attached to WSL and displays all slots and their partition metadata
 using `lsblk`. Linux `udevadm` events trigger updates when a card or reader
 changes; there is no periodic polling, and some readers or drivers may not
 emit events for every swap. The displayed information is a snapshot, not proof
-of a card's identity. Filesystem details may be unknown if the Linux user lacks
+of a card's identity, and slots can appear progressively as the reader is
+enumerated. Filesystem details may be unknown if the Linux user lacks
 device read permission. The app does not mount or write to cards. WSL and other
 software may access an attached device, which is visible across WSL 2 instances.
 Choose a card when multiple slots contain cards; a single card is selected

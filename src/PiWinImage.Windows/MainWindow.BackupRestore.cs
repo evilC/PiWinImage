@@ -60,6 +60,7 @@ public sealed partial class MainWindow
             if (cardRefreshTask is not null) await cardRefreshTask;
             await StopDeviceMonitorAsync();
             ownedReader = null;
+            SetCardViewInteractive(true);
             return true;
         }
         catch (Exception ex) when (IsCardError(ex))
@@ -147,6 +148,7 @@ public sealed partial class MainWindow
                 SetCardStatus("The reader's USB connection was removed. Its attachment can no longer be verified; use the Card Reader tab for recovery.");
             return;
         }
+        if (action == "remove") BackupPanel.Browser.Visibility = Visibility.Collapsed;
         QueueCardRefresh();
     }
 
@@ -165,7 +167,7 @@ public sealed partial class MainWindow
     private void QueueCardRefresh()
     {
         deviceEventVersion++;
-        BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        SetCardViewInteractive(false);
         if (detachingReader || ownershipUncertain) return;
         if (monitorHealthy && (cardRefreshTask is null || cardRefreshTask.IsCompleted))
             cardRefreshTask = RefreshCardFromEventsAsync();
@@ -181,8 +183,7 @@ public sealed partial class MainWindow
                 await Task.Delay(400);
                 if (version != deviceEventVersion) continue;
                 using var client = CreateCardClient();
-                await SendCardRequestAsync(client, HttpMethod.Post, CardAddress("/api/card/clear"));
-                var result = await InspectReaderAsync(client, reader);
+                var result = await InspectReaderAsync(client, reader, waitForStableDevices: false);
                 reader.ReaderPath ??= result.ReaderPath;
                 reader.UsbAddress ??= result.UsbAddress;
                 if (detachingReader || !monitorHealthy || ownershipUncertain || version != deviceEventVersion) continue;
@@ -191,6 +192,7 @@ public sealed partial class MainWindow
                 await ReloadCardPageAsync();
                 if (detachingReader || !monitorHealthy || ownershipUncertain || version != deviceEventVersion) continue;
                 BackupPanel.Browser.Visibility = Visibility.Visible;
+                SetCardViewInteractive(true);
                 SetCardStatus(result.Mounted
                     ? "A filesystem is mounted; it must be unmounted before detaching."
                     : null, InfoBarSeverity.Warning);
@@ -210,9 +212,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<InspectionResult> InspectReaderAsync(HttpClient client, OwnedReader reader)
+    private async Task<InspectionResult> InspectReaderAsync(HttpClient client, OwnedReader reader, bool waitForStableDevices = true)
     {
-        using var content = JsonContent.Create(new { vidPid = reader.VidPid, before = reader.Baseline, usbAddress = reader.UsbAddress });
+        using var content = JsonContent.Create(new { vidPid = reader.VidPid, before = reader.Baseline, usbAddress = reader.UsbAddress, waitForStableDevices });
         var json = await SendCardRequestAsync(client, HttpMethod.Post, CardAddress("/api/card/inspect"), content);
         var result = JsonSerializer.Deserialize<InspectionResult>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new JsonException("The Linux service returned no inspection result.");
@@ -278,6 +280,7 @@ public sealed partial class MainWindow
             await SendCardRequestAsync(client, HttpMethod.Post, CardAddress("/api/card/clear"));
             await ReloadCardPageAsync();
             BackupPanel.Browser.Visibility = Visibility.Visible;
+            SetCardViewInteractive(true);
         }
         catch (Exception ex) when (IsCardError(ex))
         {
@@ -291,6 +294,14 @@ public sealed partial class MainWindow
         BackupPanel.CardStatus.Message = message ?? string.Empty;
         BackupPanel.CardStatus.Severity = severity;
         BackupPanel.CardStatus.IsOpen = message is not null;
+    }
+
+    private void SetCardViewInteractive(bool interactive)
+    {
+        if (!interactive && BackupPanel.Browser.FocusState != FocusState.Unfocused)
+            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        BackupPanel.Browser.IsHitTestVisible = interactive;
+        BackupPanel.Browser.IsTabStop = interactive;
     }
 
     private async Task StopDeviceMonitorAsync()

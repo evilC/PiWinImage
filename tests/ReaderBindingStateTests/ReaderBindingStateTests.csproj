@@ -9,6 +9,7 @@
     <Compile Include="..\..\src\PiWinImage.Windows\ReaderBindingState.cs" Link="ReaderBindingState.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\AppSettings.cs" Link="AppSettings.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\UsbDeviceService.cs" Link="UsbDeviceService.cs" />
+    <Compile Include="..\..\src\PiWinImage.Windows\UsbipdStateParser.cs" Link="UsbipdStateParser.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\UsbDeviceSnapshot.cs" Link="UsbDeviceSnapshot.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\UsbDeviceSnapshotResult.cs" Link="UsbDeviceSnapshotResult.cs" />
     <Compile Include="..\..\src\PiWinImage.Windows\UsbDiskSnapshot.cs" Link="UsbDiskSnapshot.cs" />

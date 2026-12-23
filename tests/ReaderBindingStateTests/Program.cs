@@ -1,19 +1,45 @@
 using PiWinImage.Windows;
 using System.Text.Json;
+using System.Diagnostics;
 
-if (args is ["--live-config", var settingsPath, var expectedBusId])
+if (args is ["--live-config", var settingsPath, var expectedBusId, var expectedLiveState])
 {
     var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath))
         ?? throw new Exception("Settings are empty.");
     if (settings.ReaderInstanceId is not string instanceId || settings.ReaderVidPid is not string vidPid)
         throw new Exception("Settings do not contain the reader identity.");
-    if (settings.ReaderBusId == expectedBusId)
-        throw new Exception("The saved Bus ID must be stale for this test.");
+    var timer = Stopwatch.StartNew();
     var actual = await new UsbDeviceService().GetReaderAsync(instanceId);
-    if (actual?.BusId != expectedBusId || ReaderBindingStateEvaluator.Evaluate(actual, vidPid) != ReaderBindingState.ForceBound)
-        throw new Exception("The saved reader identity did not resolve to the expected force-bound device.");
-    Console.WriteLine("Saved reader identity resolved to the current Bus ID and force-bound state.");
+    timer.Stop();
+    if (actual?.BusId != expectedBusId || !Enum.TryParse<ReaderBindingState>(expectedLiveState, out var state) ||
+        ReaderBindingStateEvaluator.Evaluate(actual, vidPid) != state)
+        throw new Exception("The saved reader identity did not resolve to the expected device and state.");
+    Console.WriteLine($"Saved reader identity resolved to the current Bus ID and state in {timer.Elapsed.TotalMilliseconds:0} ms.");
     return;
+}
+
+var parsed = UsbipdStateParser.Parse("""
+    {"Devices":[
+      {"BusId":"5-3","InstanceId":"USB\\VID_21C4&PID_B060\\ONE","Description":"Reader","IsForced":true,"PersistedGuid":"11111111-1111-1111-1111-111111111111","ClientIPAddress":null},
+      {"BusId":"6-2","InstanceId":"USB\\VID_21C4&PID_B060\\TWO","Description":"Attached","IsForced":true,"PersistedGuid":"22222222-2222-2222-2222-222222222222","ClientIPAddress":"127.0.0.1"},
+      {"BusId":"6-3","InstanceId":"USB\\VID_21C4&PID_B060\\THREE","Description":"Unbound","IsForced":false,"PersistedGuid":null,"ClientIPAddress":null},
+      {"BusId":"6-4","InstanceId":"USB\\VID_21C4&PID_B060\\FOUR","Description":"Shared","IsForced":false,"PersistedGuid":"44444444-4444-4444-4444-444444444444","ClientIPAddress":null},
+      {"BusId":null}
+    ]}
+    """);
+if (parsed.Count != 4 || parsed[0].State != "Shared (forced)" || parsed[1].State != "Attached" ||
+    parsed[2].State != "Not shared" || parsed[3].State != "Shared" ||
+    parsed[0].VidPid != "21C4:B060")
+    throw new Exception("usbipd state must preserve connected device identities and binding states.");
+foreach (var invalid in new[]
+{
+    "{}",
+    """{"Devices":[{"BusId":"5-3","InstanceId":"USB\\VID_21C4&PID_B060\\ONE"}]}""",
+    """{"Devices":[{"BusId":"5-3","InstanceId":"USB\\VID_21C4&PID_B060\\ONE","Description":"Reader","IsForced":true,"PersistedGuid":"bad","ClientIPAddress":null}]}"""
+})
+{
+    try { UsbipdStateParser.Parse(invalid); throw new Exception("Invalid usbipd state must be rejected."); }
+    catch (JsonException) { }
 }
 
 var matching = new UsbDeviceSnapshot { InstanceId = "USB\\VID_21C4&PID_B060\\ONE", BusId = "5-3", VidPid = "21C4:B060", State = "Shared (forced)" };

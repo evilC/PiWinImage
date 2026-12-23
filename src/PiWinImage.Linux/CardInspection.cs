@@ -80,19 +80,15 @@ public sealed class CardInspection
         var stablePolls = 0;
         for (var attempt = 0; attempt < 20; attempt++)
         {
-            var current = Directory.EnumerateDirectories(blockDevices)
-                .Where(path => IsUnderReader(path, readerPath))
-                .Select(path => Path.GetFileName(path))
-                .Order(StringComparer.Ordinal)
-                .ToArray();
+            var current = GetReaderDisks(readerPath);
             stablePolls = current.Length > 0 && current.SequenceEqual(disks) ? stablePolls + 1 : 0;
             disks = current;
-            if (stablePolls >= 4) break;
+            if (disks.Length > 0 && (!request.WaitForStableDevices || stablePolls >= 4)) break;
             await Task.Delay(500, cancellationToken);
         }
         if (disks.Length == 0)
             throw new InvalidOperationException("The reader appeared in WSL but did not expose any block devices.");
-        if (stablePolls < 4)
+        if (request.WaitForStableDevices && stablePolls < 4)
             throw new InvalidOperationException("The reader's block devices did not settle. Inspect the reader before retrying.");
 
         var result = new List<BlockDevice>();
@@ -105,6 +101,8 @@ public sealed class CardInspection
         var finalReaders = FindNewReaders(before, ids[0], ids[1]);
         if (finalReaders.Length != 1 || finalReaders[0] != readerPath || ReadUsbAddress(readerPath) != usbAddress)
             throw new InvalidOperationException("The matching USB readers changed while the card was being inspected.");
+        if (!GetReaderDisks(readerPath).SequenceEqual(disks))
+            throw new InvalidOperationException("The reader's block devices changed while the card was being inspected.");
         pending = new CardSnapshot(DateTimeOffset.Now, result);
         return new CardInspectionResponse(result.Any(HasMounts), readerPath, usbAddress);
     }
@@ -146,6 +144,13 @@ public sealed class CardInspection
         return target is not null && target.StartsWith(readerPath + "/", StringComparison.Ordinal);
     }
 
+    private string[] GetReaderDisks(string readerPath) =>
+        Directory.EnumerateDirectories(blockDevices)
+            .Where(path => IsUnderReader(path, readerPath))
+            .Select(path => Path.GetFileName(path))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
     private async Task<IReadOnlyList<BlockDevice>> ReadDiskAsync(string disk, CancellationToken cancellationToken)
     {
         var info = new ProcessStartInfo(lsblk)
@@ -180,7 +185,7 @@ public sealed class CardInspection
 }
 
 /// <summary>Identifies the reader and the USB devices present before attachment.</summary>
-public sealed record CardInspectionRequest(string VidPid, string[] Before, string? UsbAddress = null);
+public sealed record CardInspectionRequest(string VidPid, string[] Before, string? UsbAddress = null, bool WaitForStableDevices = true);
 /// <summary>Reports mount state and the Linux USB connection inspected.</summary>
 public sealed record CardInspectionResponse(bool Mounted, string ReaderPath, string UsbAddress);
 public sealed record CardSnapshot(DateTimeOffset InspectedAt, IReadOnlyList<BlockDevice> Devices);
