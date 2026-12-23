@@ -61,6 +61,14 @@ default. Card and partition selections reset when the display is refreshed;
 the checkboxes are not yet connected to a backup operation. Imaging operations
 are not implemented yet.
 
+For a future backup, use **+** to save a named parent folder or select **None
+(This PC)** to browse without one. **Choose folder...** opens a Save As dialog
+at the saved parent (or initially at This PC): navigate to a parent and enter
+the new backup folder name in **File name**. Windows may remember the last
+visited folder when no parent is selected. Selecting a destination does not
+create it or start a backup. Saved locations can be removed with **-** without
+deleting their folders.
+
 The configured reader is left attached when the service disconnects or the app
 closes. On reconnect, the app assumes that the same attached instance ID and
 VID/PID belong to it, but verifies the Linux reader mapping; ambiguous matches are

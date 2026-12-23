@@ -34,6 +34,10 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         MainTabs.SelectionChanged += MainTabs_SelectionChanged;
         BackupPanel.AttachReaderButton.Click += AttachReader_Click;
+        BackupPanel.BackupLocationPicker.SelectionChanged += BackupLocationPicker_SelectionChanged;
+        BackupPanel.AddBackupLocationButton.Click += AddBackupLocation_Click;
+        BackupPanel.RemoveBackupLocationButton.Click += RemoveBackupLocation_Click;
+        BackupPanel.ChooseBackupDestinationButton.Click += ChooseBackupDestination_Click;
         ReaderPanel.IdentifyReaderButton.Click += IdentifyReader_Click;
         ReaderPanel.ReaderBindingButton.Click += ReaderBinding_Click;
         ReaderPanel.DetachReaderButton.Click += DetachReader_Click;
@@ -86,8 +90,12 @@ public sealed partial class MainWindow : Window
         try
         {
             if (File.Exists(SettingsPath))
-                settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath))
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath))
                     ?? throw new JsonException("Settings must be a JSON object.");
+                BackupLocationValidator.Validate(loaded.BackupLocations);
+                settings = loaded;
+            }
             WslPanel.AutoConnectCheckBox.IsChecked = settings.AutoConnect;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -95,6 +103,7 @@ public sealed partial class MainWindow : Window
             settingsWritable = false;
             ShowSettingsWarning($"Could not load settings from {SettingsPath}: {ex.Message}. Settings will not be overwritten.");
         }
+        UpdateBackupLocations();
         UpdateReaderControls();
     }
 
@@ -134,8 +143,9 @@ public sealed partial class MainWindow : Window
     private void SetBusy(bool value)
     {
         busy = value;
-        if (!value && !starting) WindowStatusText.Visibility = Visibility.Collapsed;
+        if (!value && !starting && !backupLocationBusy) WindowStatusText.Visibility = Visibility.Collapsed;
         var unavailable = value || starting;
+        UpdateBackupLocationControls();
         WslPanel.RefreshButton.IsEnabled = !unavailable;
         WslPanel.ConnectButton.IsEnabled = !unavailable;
         WslPanel.RefreshInformationButton.IsEnabled = !unavailable && connectedDistro is not null && browserInitialized;
@@ -182,7 +192,7 @@ public sealed partial class MainWindow : Window
     {
         if (closing) return;
         args.Cancel = true;
-        if (busy || starting)
+        if (busy || starting || backupLocationBusy)
         {
             WindowStatusText.Text = "Please wait for the current operation to finish before closing.";
             WindowStatusText.Visibility = Visibility.Visible;

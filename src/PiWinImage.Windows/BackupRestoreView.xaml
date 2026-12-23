@@ -6,14 +6,43 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Button x:Name="AttachReaderButton" x:FieldModifier="internal" Content="Attach" IsEnabled="False" HorizontalAlignment="Stretch" />
-        <StackPanel Grid.Row="1" Spacing="8">
+        <StackPanel Spacing="6">
+            <TextBlock Text="Backup location" FontWeight="SemiBold" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="BackupLocationPicker" x:FieldModifier="internal" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Saved backup locations" />
+                <Button x:Name="AddBackupLocationButton" x:FieldModifier="internal" Grid.Column="1" Content="+"
+                        AutomationProperties.Name="Add backup location" />
+                <Button x:Name="RemoveBackupLocationButton" x:FieldModifier="internal" Grid.Column="2" Content="-"
+                        AutomationProperties.Name="Remove backup location" IsEnabled="False" />
+            </Grid>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="BackupDestinationText" x:FieldModifier="internal" IsReadOnly="True"
+                         PlaceholderText="No backup folder selected" AutomationProperties.Name="Backup folder" />
+                <Button x:Name="ChooseBackupDestinationButton" x:FieldModifier="internal" Grid.Column="1"
+                        Content="Choose folder..." />
+            </Grid>
+            <InfoBar x:Name="BackupLocationStatus" x:FieldModifier="internal" IsOpen="False" IsClosable="False"
+                     Severity="Error" />
+        </StackPanel>
+        <Button x:Name="AttachReaderButton" x:FieldModifier="internal" Grid.Row="1" Content="Attach" IsEnabled="False" HorizontalAlignment="Stretch" />
+        <StackPanel Grid.Row="2" Spacing="8">
             <InfoBar x:Name="CardStatus" x:FieldModifier="internal" IsOpen="False" IsClosable="False" />
             <TextBlock x:Name="CardRequirementsText" x:FieldModifier="internal" TextWrapping="Wrap" />
             <TextBlock x:Name="CardProgressText" x:FieldModifier="internal" Visibility="Collapsed" />
         </StackPanel>
-        <WebView2 x:Name="Browser" x:FieldModifier="internal" Grid.Row="2" />
+        <WebView2 x:Name="Browser" x:FieldModifier="internal" Grid.Row="3" />
     </Grid>
 </UserControl>
