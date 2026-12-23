@@ -159,8 +159,9 @@ public sealed partial class MainWindow
             startedService.EnableRaisingEvents = true;
             startedService.Exited += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
-                if (service != startedService || ownedReader is null) return;
-                DeviceMonitorFailed("The Linux service stopped unexpectedly.");
+                if (service != startedService) return;
+                RestoreServiceUnavailable("The Linux service stopped unexpectedly. Reconnect to inspect the backup.");
+                if (ownedReader is not null) DeviceMonitorFailed("The Linux service stopped unexpectedly.");
             });
             await service.StandardInput.WriteAsync("exec \"$PIWINIMAGE_COORDINATOR\" --start-service\n");
             await service.StandardInput.FlushAsync();
@@ -178,6 +179,7 @@ public sealed partial class MainWindow
             _ = service.StandardOutput.ReadToEndAsync();
             await WaitForForwardingAsync(timeout.Token);
             await BackupPanel.Browser.EnsureCoreWebView2Async();
+            await BackupPanel.RestoreBrowser.EnsureCoreWebView2Async();
             await WslPanel.Browser.EnsureCoreWebView2Async();
             if (!browserInitialized)
             {
@@ -187,11 +189,14 @@ public sealed partial class MainWindow
                     if (args.IsSuccess) _ = UpdateCardViewModeAsync();
                 };
                 ConfigureBrowser(WslPanel.Browser, message => WslPanel.StatusText.Text = message);
+                ConfigureBrowser(BackupPanel.RestoreBrowser, message => RestoreServiceUnavailable(message));
                 browserInitialized = true;
             }
             BackupPanel.Browser.CoreWebView2.Navigate($"http://127.0.0.1:{port}/connect?token={token}");
             WslPanel.Browser.CoreWebView2.Navigate($"http://127.0.0.1:{port}/connect?token={token}&view=prerequisites");
             connectedDistro = distro;
+            if (IsRestoreMode && !string.IsNullOrEmpty(BackupPanel.BackupDestinationText.Text))
+                await UpdateRestorePreviewAsync();
             WslPanel.ConnectButton.Content = "Disconnect";
             WslPanel.StatusText.Text = $"Connected to {distro}.";
             await RefreshReaderStateAsync();
@@ -311,6 +316,7 @@ public sealed partial class MainWindow
             connectedDistro = null;
             token = null;
             port = 0;
+            RestoreServiceUnavailable("Connect to WSL to inspect the selected backup.");
             WslPanel.ConnectButton.Content = "Connect";
         }
         if (safeToRemoveDeployment)

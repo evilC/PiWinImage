@@ -1,0 +1,33 @@
+@if (Partitions is null)
+{
+    <p>Choose a backup folder.</p>
+}
+else
+{
+    <p>
+        @(Partitions.Any(partition => partition.Image is null)
+            ? "Partitions without an image cannot be restored; existing data is not guaranteed to be preserved. Backup contents have not yet been verified."
+            : "Select the images to restore. Backup contents have not yet been verified.")
+    </p>
+    <table class="card-table">
+        <thead><tr><th>Include</th><th>Partition</th><th>Label</th><th>Filesystem</th><th>Size</th></tr></thead>
+        <tbody>
+            @foreach (var partition in Partitions)
+            {
+                <tr>
+                    <td><input type="checkbox" name="restore-partition" value="@partition.Number"
+                               checked="@(partition.Image is not null)" disabled="@(partition.Image is null)"
+                               aria-label="Include partition @partition.Number in restore" /></td>
+                    <td>p@partition.Number</td>
+                    <td>@(string.IsNullOrEmpty(partition.Label) ? "-" : partition.Label)</td>
+                    <td>@(string.IsNullOrEmpty(partition.FileSystem) ? "-" : partition.FileSystem)</td>
+                    <td>@($"{partition.Size / 1073741824.0:0.##} GiB")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<BackupPartition>? Partitions { get; set; }
+}

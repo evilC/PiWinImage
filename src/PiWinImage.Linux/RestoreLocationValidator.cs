@@ -1,4 +1,4 @@
-namespace PiWinImage.Windows;
+namespace PiWinImage.Linux;
 
 internal static class RestoreLocationValidator
 {

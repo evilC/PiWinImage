@@ -192,15 +192,12 @@ public sealed partial class MainWindow
             {
                 BackupPanel.BackupDestinationText.Text = string.Empty;
                 ClearRestoreContents();
-                var error = RestoreLocationValidator.GetError(path);
-                if (error is not null) throw new IOException(error);
-                var contents = BackupContents.Load(path);
-                ShowRestoreContents(contents);
             }
             else if (File.Exists(path) || Directory.Exists(path))
                 throw new IOException("That path already exists. Choose a new backup folder name.");
             BackupPanel.BackupDestinationText.Text = path;
             SetBackupLocationStatus(null);
+            if (IsRestoreMode) await UpdateRestorePreviewAsync();
         }
         catch (Exception ex) when (IsBackupLocationError(ex))
         {

@@ -93,6 +93,29 @@ if (multipleCheckboxes.Count != 3 || multipleCheckboxes.Any(box => !box.Value.Co
     !multipleCheckboxes[2].Value.Contains("value=\"/dev/sdd1\""))
     throw new Exception("Partitions on each card must be checked, without a checkbox for an unpartitioned card.");
 
+using (var services = new ServiceCollection().AddLogging().BuildServiceProvider())
+await using (var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>()))
+{
+    var restore = await renderer.Dispatcher.InvokeAsync(async () =>
+    {
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            ["Partitions"] = new BackupPartition[]
+            {
+                new(1, 1073741824, "vfat", "boot", "boot.img"),
+                new(2, 2147483648, null, null, null)
+            }
+        });
+        return (await renderer.RenderComponentAsync<RestoreContents>(parameters)).ToHtmlString();
+    });
+    var restoreChecks = Regex.Matches(restore, "<input\\b[^>]*type=\"checkbox\"[^>]*>");
+    if (!restore.Contains("<table class=\"card-table\">") || restoreChecks.Count != 2 ||
+        !restoreChecks[0].Value.Contains("checked") || restoreChecks[0].Value.Contains("disabled") ||
+        !restoreChecks[1].Value.Contains("disabled") || restoreChecks[1].Value.Contains("checked") ||
+        !restore.Contains("not yet been verified") || !restore.Contains("not guaranteed to be preserved"))
+        throw new Exception("Restore preview must use card borders and distinguish available and missing images.");
+}
+
 Console.WriteLine("Card list rendering tests passed.");
 
 static BlockDevice Disk(string name, long size, List<BlockDevice>? children = null) =>

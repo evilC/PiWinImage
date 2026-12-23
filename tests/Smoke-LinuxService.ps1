@@ -17,6 +17,30 @@ catch {
     throw
 }
 $binary = Join-Path $smokeDirectory ([IO.Path]::GetFileName($publishedBinary))
+$fixture = Join-Path $smokeDirectory 'restore fixture'
+New-Item -ItemType Directory -Path $fixture | Out-Null
+[IO.File]::WriteAllText((Join-Path $fixture 'manifest.txt'), "p1|vfat|boot|boot.img|partclone.vfat`n")
+[IO.File]::WriteAllText((Join-Path $fixture 'partitions.sfdisk'), "/dev/sda1 : start= 2048, size= 2097152, type=c`n/dev/sda2 : start= 2099200, size= 4194304, type=83`n")
+[IO.File]::WriteAllText((Join-Path $fixture 'SHA256SUMS'), '')
+[IO.File]::WriteAllText((Join-Path $fixture 'boot.img'), 'fixture')
+$translate = [Diagnostics.ProcessStartInfo]::new()
+$translate.FileName = 'wsl.exe'
+$translate.Arguments = '-d ' + $Distro + ' -- sh -c "printf ''%s'' \"$PIWINIMAGE_RESTORE_PATH\""'
+$translate.UseShellExecute = $false
+$translate.CreateNoWindow = $true
+$translate.RedirectStandardOutput = $true
+$translate.RedirectStandardError = $true
+$translate.StandardOutputEncoding = [Text.Encoding]::UTF8
+$translate.EnvironmentVariables['PIWINIMAGE_RESTORE_PATH'] = $fixture
+$translate.EnvironmentVariables['WSLENV'] = ($translate.EnvironmentVariables['WSLENV'] + ':PIWINIMAGE_RESTORE_PATH/p').TrimStart(':')
+$translateProcess = [Diagnostics.Process]::Start($translate)
+$linuxFixture = $translateProcess.StandardOutput.ReadToEnd()
+$translateError = $translateProcess.StandardError.ReadToEnd()
+$translateProcess.WaitForExit()
+if ($translateProcess.ExitCode -ne 0 -or -not $linuxFixture.StartsWith('/')) {
+    throw "Could not translate the restore fixture path: $translateError"
+}
+$translateProcess.Dispose()
 $coordinator = Join-Path $smokeDirectory 'PiWinImage.Start'
 Copy-Item -LiteralPath $binary -Destination $coordinator
 $testHome = '/tmp/piwinimage-smoke-' + [Guid]::NewGuid().ToString('N')
@@ -134,12 +158,40 @@ try {
         $response = $browser.GetAsync("$base/api/usb-devices").GetAwaiter().GetResult()
         if ([int]$response.StatusCode -ne 401) { throw 'Cookie-only USB discovery was not rejected.' }
         $response.Dispose()
+        $content = [Net.Http.StringContent]::new((ConvertTo-Json @{ path = $linuxFixture }), [Text.Encoding]::UTF8, 'application/json')
+        $response = $browser.PutAsync("$base/api/restore/preview", $content).GetAwaiter().GetResult()
+        if ([int]$response.StatusCode -ne 401) { throw 'Cookie-only restore preview update was not rejected.' }
+        $response.Dispose()
+        $content.Dispose()
     }
     finally {
         $browser.Dispose()
     }
 
     $client.DefaultRequestHeaders.Add('X-PiWinImage-Token', $token)
+    $content = [Net.Http.StringContent]::new((ConvertTo-Json @{ path = $linuxFixture }), [Text.Encoding]::UTF8, 'application/json')
+    $response = $client.PutAsync("$base/api/restore/preview", $content).GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -ne 204) { throw "Restore preview update failed: $($response.StatusCode)" }
+    $response.Dispose()
+    $content.Dispose()
+    $response = $client.GetAsync("$base/restore").GetAwaiter().GetResult()
+    $restoreHtml = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -ne 200 -or $restoreHtml -notmatch 'boot' -or
+        $restoreHtml -notmatch 'value="2"[^>]*disabled' -or $restoreHtml -notmatch 'not yet been verified') {
+        throw 'Restore preview did not display available and missing images.'
+    }
+    $response.Dispose()
+    $content = [Net.Http.StringContent]::new((ConvertTo-Json @{ path = "$linuxFixture/missing" }), [Text.Encoding]::UTF8, 'application/json')
+    $response = $client.PutAsync("$base/api/restore/preview", $content).GetAwaiter().GetResult()
+    if ([int]$response.StatusCode -ne 204) { throw 'Restore preview error could not be published.' }
+    $response.Dispose()
+    $content.Dispose()
+    $response = $client.GetAsync("$base/restore").GetAwaiter().GetResult()
+    $restoreHtml = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if ($restoreHtml -notmatch 'Could not inspect the backup' -or $restoreHtml -match 'name="restore-partition"') {
+        throw 'An invalid backup must replace the previous preview with an error.'
+    }
+    $response.Dispose()
     $response = $client.GetAsync("$base/").GetAwaiter().GetResult()
     if ([int]$response.StatusCode -ne 200) { throw "Authenticated request failed: $($response.StatusCode)" }
     $response.Dispose()

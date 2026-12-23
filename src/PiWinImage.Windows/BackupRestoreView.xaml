@@ -57,17 +57,7 @@
         <StackPanel x:Name="RestoreContentsPanel" x:FieldModifier="internal" Grid.Row="4" Spacing="6" Visibility="Collapsed">
             <TextBlock Text="Backup contents" FontWeight="SemiBold" />
             <TextBlock x:Name="RestoreContentsMessage" x:FieldModifier="internal" Text="Choose a backup folder." TextWrapping="Wrap" />
-            <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                <Grid x:Name="RestorePartitionsGrid" x:FieldModifier="internal" ColumnSpacing="12" RowSpacing="4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                </Grid>
-            </ScrollViewer>
+            <WebView2 x:Name="RestoreBrowser" x:FieldModifier="internal" Height="190" Visibility="Collapsed" />
             <TextBlock Text="Destination card" FontWeight="SemiBold" />
         </StackPanel>
         <WebView2 x:Name="Browser" x:FieldModifier="internal" Grid.Row="5" />

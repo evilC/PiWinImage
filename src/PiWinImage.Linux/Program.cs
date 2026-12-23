@@ -63,6 +63,7 @@ builder.Services.AddRazorComponents();
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddTransient<PrerequisiteReport>();
 builder.Services.AddSingleton<CardInspection>();
+builder.Services.AddSingleton<RestorePreview>();
 var app = builder.Build();
 
 bool Matches(string? candidate)
@@ -89,7 +90,14 @@ app.Use(async (context, next) =>
             SameSite = SameSiteMode.Strict,
             IsEssential = true
         });
-        context.Response.Redirect(context.Request.Query["view"] == "prerequisites" ? "/prerequisites" : "/");
+        var view = context.Request.Query["view"].ToString();
+        var destination = view switch
+        {
+            "prerequisites" => "/prerequisites",
+            "restore" => "/restore",
+            _ => "/"
+        };
+        context.Response.Redirect(destination);
         return;
     }
 
@@ -122,6 +130,14 @@ app.MapPost("/api/card/clear", (HttpContext context, CardInspection inspection) 
     if (!Matches(context.Request.Headers["X-PiWinImage-Token"].ToString())) return Results.Unauthorized();
     inspection.Clear();
     return Results.Ok();
+});
+app.MapPut("/api/restore/preview", (HttpContext context, RestorePreview preview, UpdateRestorePreviewRequest request) =>
+{
+    if (!Matches(context.Request.Headers["X-PiWinImage-Token"].ToString())) return Results.Unauthorized();
+    if (string.IsNullOrWhiteSpace(request.Path) || !Path.IsPathFullyQualified(request.Path))
+        return Results.Problem("An absolute Linux backup folder path is required.", statusCode: StatusCodes.Status400BadRequest);
+    preview.Inspect(request.Path);
+    return Results.NoContent();
 });
 app.MapPost("/api/card/publish", (HttpContext context, CardInspection inspection) =>
 {

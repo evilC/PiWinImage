@@ -1,14 +1,16 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace PiWinImage.Windows;
+namespace PiWinImage.Linux;
 
-internal sealed record BackupPartition(int Number, long Size, string? FileSystem, string? Label, string? Image);
+public sealed record BackupPartition(int Number, long Size, string? FileSystem, string? Label, string? Image);
 
 internal static class BackupContents
 {
     public static IReadOnlyList<BackupPartition> Load(string folder)
     {
+        var error = RestoreLocationValidator.GetError(folder);
+        if (error is not null) throw new InvalidDataException(error);
         var sectorSize = 512L;
         var partitions = new SortedDictionary<int, long>();
         foreach (var line in File.ReadLines(Path.Combine(folder, "partitions.sfdisk")))

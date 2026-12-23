@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PiWinImage.Windows;
+using PiWinImage.Linux;
 
 var oldSettings = JsonSerializer.Deserialize("""{"AutoConnect":true}""", AppSettingsJsonContext.Default.AppSettings)
     ?? throw new Exception("Existing settings did not load.");

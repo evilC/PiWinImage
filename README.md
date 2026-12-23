@@ -74,7 +74,9 @@ without deleting their folders.
 Open **Restore** to choose an existing backup folder using a folder picker.
 The same saved parent locations are available on both tabs. The selected
 folder must contain `manifest.txt`, `partitions.sfdisk`, and `SHA256SUMS`, and
-must not contain `INCOMPLETE.txt`. This is only an initial check: the backup
+must not contain `INCOMPLETE.txt`. The Linux service reads this metadata and
+displays the preview; a folder can be chosen before connecting to WSL, but
+cannot be inspected until connected. This is only an initial check: the backup
 contents have not yet been verified, and restoring is not implemented.
 The backup table shows the saved partition layout; partitions with images are
 selectable, while partitions without images are disabled. The destination card
