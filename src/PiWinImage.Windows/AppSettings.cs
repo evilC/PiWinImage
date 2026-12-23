@@ -11,6 +11,7 @@ public sealed class AppSettings
     public string? ReaderInstanceId { get; set; }
     public string? ReaderDescription { get; set; }
     public List<BackupLocation> BackupLocations { get; set; } = [];
+    public string? LastBackupLocationPath { get; set; }
 }
 
 public sealed record BackupLocation(string Name, string Path);

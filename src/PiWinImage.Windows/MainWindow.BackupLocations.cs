@@ -45,6 +45,7 @@ public sealed partial class MainWindow
                     selectedIndex = picker.Items.Count - 1;
             }
             picker.SelectedIndex = selectedIndex;
+            settings.LastBackupLocationPath = SelectedBackupLocationPath();
         }
         finally
         {
@@ -58,6 +59,8 @@ public sealed partial class MainWindow
     private void BackupLocationPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (updatingBackupLocations) return;
+        settings.LastBackupLocationPath = SelectedBackupLocationPath();
+        SaveSettings();
         BackupPanel.BackupDestinationText.Text = string.Empty;
         SetBackupLocationStatus(null);
         UpdateBackupLocationControls();
@@ -104,8 +107,8 @@ public sealed partial class MainWindow
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             settings.BackupLocations.Add(new BackupLocation(name.Text.Trim(), result.Path));
-            SaveSettings();
             UpdateBackupLocations(result.Path);
+            SaveSettings();
         }
         catch (Exception ex) when (IsBackupLocationError(ex))
         {
@@ -135,8 +138,8 @@ public sealed partial class MainWindow
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             settings.BackupLocations.Remove(location);
-            SaveSettings();
             UpdateBackupLocations();
+            SaveSettings();
         }
         catch (Exception ex) when (IsBackupLocationError(ex))
         {

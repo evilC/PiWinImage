@@ -103,7 +103,7 @@ public sealed partial class MainWindow : Window
             settingsWritable = false;
             ShowSettingsWarning($"Could not load settings from {SettingsPath}: {ex.Message}. Settings will not be overwritten.");
         }
-        UpdateBackupLocations();
+        UpdateBackupLocations(settings.LastBackupLocationPath);
         UpdateReaderControls();
     }
 

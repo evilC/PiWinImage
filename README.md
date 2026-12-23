@@ -62,7 +62,8 @@ the checkboxes are not yet connected to a backup operation. Imaging operations
 are not implemented yet.
 
 For a future backup, use **+** to save a named parent folder or select **None
-(This PC)** to browse without one. **Choose folder...** opens a Save As dialog
+(This PC)** to browse without one. The selected parent is remembered between
+launches. **Choose folder...** opens a Save As dialog
 at the saved parent (or initially at This PC): navigate to a parent and enter
 the new backup folder name in **File name**. Click an existing folder to copy
 its name into that field, then edit it for the new backup. Windows may remember
