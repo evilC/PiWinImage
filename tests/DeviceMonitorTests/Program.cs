@@ -57,6 +57,15 @@ if (args.Length != 0)
     return;
 }
 
+if (!RestoreDeviceEvents.IsExpected("/devices/reader/block/sda/sda1", "block", "remove", "/dev/sda") ||
+    !RestoreDeviceEvents.IsExpected("/devices/reader/block/sda", "block", "change", "/dev/sda") ||
+    !RestoreDeviceEvents.IsExpected("/devices/reader/block/mmcblk0/mmcblk0p2", "block", "add", "/dev/mmcblk0") ||
+    RestoreDeviceEvents.IsExpected("/devices/reader/block/sda", "block", "remove", "/dev/sda") ||
+    RestoreDeviceEvents.IsExpected("/devices/reader/block/sdb/sdb1", "block", "add", "/dev/sda") ||
+    RestoreDeviceEvents.IsExpected("/devices/reader", "usb", "remove", "/dev/sda") ||
+    RestoreDeviceEvents.IsExpected("/devices/reader/block/sda/sda1", "block", "remove", null))
+    throw new Exception("Only partition-table events for the restore target may be treated as expected.");
+
 var executable = Environment.ProcessPath ?? throw new Exception("Test executable path unavailable.");
 var events = new ConcurrentQueue<(string, string, string)>();
 var failure = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

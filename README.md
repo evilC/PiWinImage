@@ -1,8 +1,7 @@
 # PiWinImage
 
 A prototype Windows host and Linux UI for a Raspberry Pi SD-card imaging app.
-It can create partition backups, but cannot yet restore them. It does not install
-packages.
+It can create and restore partition backups. It does not install packages.
 
 ## Run the prototype
 
@@ -53,7 +52,7 @@ changes; there is no periodic polling, and some readers or drivers may not
 emit events for every swap. The displayed information is a snapshot, not proof
 of a card's identity, and slots can appear progressively as the reader is
 enumerated. Filesystem details may be unknown if the Linux user lacks
-device read permission. The app does not mount or write to cards. WSL and other
+device read permission. Inspection does not mount or write to cards. WSL and other
 software may access an attached device, which is visible across WSL 2 instances.
 Choose a card when multiple slots contain cards; a single card is selected
 automatically. Each reported partition has an inclusion checkbox, checked by
@@ -76,11 +75,24 @@ The same saved parent locations are available on both tabs. The selected
 folder must contain `manifest.txt`, `partitions.sfdisk`, and `SHA256SUMS`, and
 must not contain `INCOMPLETE.txt`. The Linux service reads this metadata and
 displays the preview; a folder can be chosen before connecting to WSL, but
-cannot be inspected until connected. This is only an initial check: the backup
-contents have not yet been verified, and restoring is not implemented.
+cannot be inspected until connected. The preview is only an initial check;
+backup images are verified when a restore is started.
+Restore also requires `blockdev`, `partprobe`, `udevadm`, and `sync`. On Ubuntu,
+`partprobe` is provided by the `parted` package (`sudo apt install parted`).
 The backup table shows the saved partition layout; partitions with images are
 selectable, while partitions without images are disabled. The destination card
-is shown separately without partition-selection checkboxes.
+appears below it in the same scrollable view, without partition-selection checkboxes.
+
+To restore, select the images and attach exactly one destination card.
+**Restore selected partitions** asks for confirmation before replacing the
+entire destination partition table. All existing data on the card must be
+considered lost, including data in unchecked partitions. The worker verifies
+selected image checksums before writing and refuses a destination smaller than
+the original card. Initially, only DOS/MBR backups and cards with 512-byte
+logical sectors are supported. The original layout and filesystem sizes are
+recreated: no shrinking or expansion is performed. A cancelled or failed restore
+can leave the card incomplete and unusable. Do not change the backup files or
+remove the card during a restore.
 
 With exactly one card in the reader, select the partitions and a new local
 Windows destination, then choose **Back up selected partitions**. The Linux
@@ -191,8 +203,8 @@ wsl.exe -d Ubuntu --exec $testBinary
 .\tests\Smoke-BackupWorker.ps1 -Distro Ubuntu
 ```
 
-The smoke test uses the published app in `artifacts\linux-x64` and launches
-its worker as WSL root, but does not image a physical card.
+The smoke test uses the published app in `artifacts\linux-x64` and checks
+backup and restore worker startup as WSL root, without writing to a card.
 
 The intended next steps include a fresh Ubuntu WSL 2 test instance, an opt-in
 dependency installer, and restore support for existing CLI backups.

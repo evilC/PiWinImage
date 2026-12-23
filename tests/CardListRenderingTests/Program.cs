@@ -20,6 +20,21 @@ var noCards = await RenderAsync([empty]);
 if (!noCards.Contains("No cards detected.") || noCards.Contains("type=\"radio\""))
     throw new Exception("Empty slots must not be selectable.");
 
+using (var services = new ServiceCollection().AddLogging().AddTransient<PrerequisiteReport>().BuildServiceProvider())
+await using (var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>()))
+{
+    var report = services.GetRequiredService<PrerequisiteReport>();
+    var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        (await renderer.RenderComponentAsync<Prerequisites>()).ToHtmlString());
+    foreach (var name in new[] { "blockdev", "partprobe", "sync" })
+    {
+        var tool = report.Dependencies.Single(item => item.Name == name);
+        var status = tool.Available ? "Available" : "Missing";
+        if (!html.Contains($"<code>{name}</code>: {status}", StringComparison.Ordinal))
+            throw new Exception($"The prerequisites page must show {name} and its availability.");
+    }
+}
+
 var single = await RenderAsync([empty, first]);
 var singleRadios = Regex.Matches(single, "<input\\b[^>]*type=\"radio\"[^>]*>");
 if (singleRadios.Count != 1 || !singleRadios[0].Value.Contains("checked") ||
@@ -93,6 +108,20 @@ if (multipleCheckboxes.Count != 3 || multipleCheckboxes.Any(box => !box.Value.Co
     !multipleCheckboxes[2].Value.Contains("value=\"/dev/sdd1\""))
     throw new Exception("Partitions on each card must be checked, without a checkbox for an unpartitioned card.");
 
+using (var services = new ServiceCollection().AddLogging().AddSingleton<CardInspection>().BuildServiceProvider())
+await using (var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>()))
+{
+    var page = await renderer.Dispatcher.InvokeAsync(async () =>
+        (await renderer.RenderComponentAsync<Home>()).ToHtmlString());
+    var backupHeading = page.IndexOf("Backup contents", StringComparison.Ordinal);
+    var restoreContents = page.IndexOf("id=\"restore-contents\"", StringComparison.Ordinal);
+    var cardHeading = page.IndexOf("Destination card", StringComparison.Ordinal);
+    var cardContents = page.IndexOf("id=\"card-contents\"", StringComparison.Ordinal);
+    if (backupHeading < 0 || restoreContents <= backupHeading || cardHeading <= restoreContents ||
+        cardContents <= cardHeading || !page.Contains("Choose a backup folder."))
+        throw new Exception("The combined page must contain the backup and destination sections in order.");
+}
+
 using (var services = new ServiceCollection().AddLogging().BuildServiceProvider())
 await using (var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>()))
 {
@@ -112,8 +141,10 @@ await using (var renderer = new HtmlRenderer(services, services.GetRequiredServi
     if (!restore.Contains("<table class=\"card-table\">") || restoreChecks.Count != 2 ||
         !restoreChecks[0].Value.Contains("checked") || restoreChecks[0].Value.Contains("disabled") ||
         !restoreChecks[1].Value.Contains("disabled") || restoreChecks[1].Value.Contains("checked") ||
-        !restore.Contains("not yet been verified") || !restore.Contains("not guaranteed to be preserved"))
+        !restore.Contains("not yet been verified") || !restore.Contains("all existing data must be considered lost"))
         throw new Exception("Restore preview must use card borders and distinguish available and missing images.");
+    if (!restore.Contains("<td>p1</td>") || !restore.Contains("<td>p2</td>"))
+        throw new Exception("Restore rows must display their partition numbers.");
 }
 
 Console.WriteLine("Card list rendering tests passed.");

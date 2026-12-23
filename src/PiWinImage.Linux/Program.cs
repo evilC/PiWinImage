@@ -35,6 +35,40 @@ if (args is ["--backup-job"])
         return 1;
     }
 }
+if (args is ["--restore-job"])
+{
+    try
+    {
+        Console.WriteLine("PIWINIMAGE_RESTORE_READY");
+        var line = await Console.In.ReadLineAsync() ?? throw new InvalidOperationException("Restore request was not provided.");
+        var request = JsonSerializer.Deserialize<RestoreRequest>(line)
+            ?? throw new InvalidOperationException("Restore request was invalid.");
+        var source = Environment.GetEnvironmentVariable("PIWINIMAGE_RESTORE_SOURCE")
+            ?? throw new InvalidOperationException("Restore source was not provided.");
+        var cancellation = new CancellationTokenSource();
+        var permission = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string? command;
+                while ((command = await Console.In.ReadLineAsync()) is not null)
+                    if (command == "continue") permission.TrySetResult();
+                cancellation.Cancel();
+            }
+            catch (IOException) { cancellation.Cancel(); }
+        });
+        await new RestoreWorker(request, source).RunAsync(
+            cancellationToken => permission.Task.WaitAsync(cancellationToken), cancellation.Token);
+        return 0;
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or
+        ArgumentException or System.ComponentModel.Win32Exception or JsonException or OperationCanceledException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
 var token = Environment.GetEnvironmentVariable("PIWINIMAGE_TOKEN");
 if (string.IsNullOrWhiteSpace(token))
 {

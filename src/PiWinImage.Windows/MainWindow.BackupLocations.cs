@@ -42,12 +42,14 @@ public sealed partial class MainWindow
         BackupPanel.BackupDestinationText.PlaceholderText = IsRestoreMode ? "No restore folder selected" : "No backup folder selected";
         BackupPanel.BackupDestinationText.SetValue(AutomationProperties.NameProperty, IsRestoreMode ? "Restore folder" : "Backup folder");
         BackupPanel.StartBackupButton.Visibility = IsRestoreMode ? Visibility.Collapsed : Visibility.Visible;
-        BackupPanel.RestoreUnavailableText.Visibility = IsRestoreMode ? Visibility.Visible : Visibility.Collapsed;
-        BackupPanel.RestoreContentsPanel.Visibility = IsRestoreMode ? Visibility.Visible : Visibility.Collapsed;
+        BackupPanel.StartRestoreButton.Visibility = IsRestoreMode ? Visibility.Visible : Visibility.Collapsed;
         ClearRestoreContents();
         BackupPanel.BackupProgressText.Text = string.Empty;
         SetBackupLocationStatus(null);
         UpdateBackupLocationControls();
+        BackupPanel.Browser.Visibility = IsRestoreMode && connectedDistro is not null || cardViewAvailable
+            ? Visibility.Visible : Visibility.Collapsed;
+        SetCardViewInteractive(cardViewInteractive);
         _ = UpdateCardViewModeAsync();
     }
 

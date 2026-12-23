@@ -21,4 +21,6 @@ internal sealed record BackupUiSelection(
 
 [JsonSerializable(typeof(BackupUiSelection))]
 [JsonSerializable(typeof(BackupRequest))]
+[JsonSerializable(typeof(RestoreRequest))]
+[JsonSerializable(typeof(int[]))]
 internal partial class BackupJsonContext : JsonSerializerContext;

@@ -3,11 +3,13 @@
 
 <PageTitle>Backup contents</PageTitle>
 
-@if (Preview.Snapshot is { Error: { } error })
-{
-    <p role="alert">Could not inspect the backup: @error</p>
-}
-else
-{
-    <RestoreContents Partitions="Preview.Snapshot?.Partitions" />
-}
+<div id="restore-contents">
+    @if (Preview.Snapshot is { Error: { } error })
+    {
+        <p role="alert">Could not inspect the backup: @error</p>
+    }
+    else
+    {
+        <RestoreContents Partitions="Preview.Snapshot?.Partitions" />
+    }
+</div>

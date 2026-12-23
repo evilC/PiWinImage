@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\PiWinImage.Windows\WslDeviceMonitor.cs" Link="WslDeviceMonitor.cs" />
+    <Compile Include="..\..\src\PiWinImage.Windows\RestoreDeviceEvents.cs" Link="RestoreDeviceEvents.cs" />
   </ItemGroup>
 </Project>

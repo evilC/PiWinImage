@@ -13,6 +13,10 @@ th, td { padding: .3rem .8rem .3rem 0; text-align: left; }
 .card-table th, .card-table td { border: 1px solid #aeb7c2; padding: .45rem; overflow-wrap: anywhere; }
 .restore-mode .backup-only { display: none; }
 .restore-mode .card-slot { pointer-events: none; }
+.restore-only { display: none; }
+.restore-mode .restore-only { display: block; }
+.restore-only h2 { font: 600 1rem "Segoe UI", sans-serif; margin: 1.5rem 0 1rem; }
+.card-unavailable #card-contents { display: none; }
 
 .valid.modified:not([type=checkbox]) {
     outline: 1px solid #26b050;

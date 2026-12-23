@@ -10,5 +10,6 @@
     <Compile Include="..\..\src\PiWinImage.Windows\BackupLocationValidator.cs" Link="BackupLocationValidator.cs" />
     <Compile Include="..\..\src\PiWinImage.Linux\RestoreLocationValidator.cs" Link="RestoreLocationValidator.cs" />
     <Compile Include="..\..\src\PiWinImage.Linux\BackupContents.cs" Link="BackupContents.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\RestorePlan.cs" Link="RestorePlan.cs" />
   </ItemGroup>
 </Project>

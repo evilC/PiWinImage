@@ -33,6 +33,8 @@ public sealed partial class MainWindow
     private long deviceEventVersion;
     private Task? cardRefreshTask;
     private CardProgress cardProgress;
+    private bool cardViewAvailable;
+    private bool cardViewInteractive = true;
 
     private async Task AdoptAttachedReaderAsync(string distro, string instanceId, string vidPid)
     {
@@ -59,7 +61,7 @@ public sealed partial class MainWindow
     {
         detachingReader = true;
         deviceEventVersion++;
-        BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        SetCardViewUnavailable();
         SetCardProgress(CardProgress.None);
         try
         {
@@ -93,7 +95,7 @@ public sealed partial class MainWindow
             if (connectedDistro is not string distro || token is null ||
                 settings.ReaderInstanceId is not string instanceId || settings.ReaderVidPid is not string vidPid) return;
 
-            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardViewUnavailable();
             SetCardProgress(CardProgress.Attaching);
             SetCardStatus(null);
             ownershipUncertain = false;
@@ -123,7 +125,7 @@ public sealed partial class MainWindow
         {
             SetCardStatus($"Could not attach the reader: {ex.Message} " +
                 "If it is attached, check the Card Reader tab before using the recovery detach.");
-            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardViewUnavailable();
             SetCardProgress(CardProgress.None);
             if (ownedReader is null) await StopDeviceMonitorAsync();
         }
@@ -149,8 +151,9 @@ public sealed partial class MainWindow
         }
         if (backupCancellation is not null)
         {
+            if (RestoreDeviceEvents.IsExpected(path, subsystem, action, restorePartitioningDisk)) return;
             deviceEventVersion++;
-            if (action == "remove") BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            if (action == "remove") SetCardViewUnavailable();
             ownershipUncertain |= subsystem == "usb" && action == "remove";
             backupCancellation.Cancel();
             return;
@@ -160,7 +163,7 @@ public sealed partial class MainWindow
         {
             ownershipUncertain = true;
             deviceEventVersion++;
-            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardViewUnavailable();
             if (!detachingReader)
             {
                 SetCardProgress(CardProgress.None);
@@ -168,7 +171,7 @@ public sealed partial class MainWindow
             }
             return;
         }
-        if (action == "remove") BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        if (action == "remove") SetCardViewUnavailable();
         QueueCardRefresh();
     }
 
@@ -179,7 +182,7 @@ public sealed partial class MainWindow
         deviceEventVersion++;
         if (ownedReader is not null)
         {
-            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardViewUnavailable();
             if (!detachingReader) SetCardProgress(CardProgress.None);
             SetCardStatus($"{message} Card information is unavailable. Use the Card Reader tab for recovery.");
             SetBusy(busy);
@@ -215,7 +218,7 @@ public sealed partial class MainWindow
                 await ReloadCardPageAsync();
                 if (detachingReader || !monitorHealthy || ownershipUncertain || version != deviceEventVersion) continue;
                 SetCardProgress(CardProgress.None);
-                BackupPanel.Browser.Visibility = Visibility.Visible;
+                SetCardViewAvailable();
                 SetCardViewInteractive(true);
                 UpdateBackupButton(busy || starting || backupCancellation is not null);
                 SetCardStatus(result.Mounted
@@ -228,7 +231,7 @@ public sealed partial class MainWindow
                 if (!detachingReader && monitorHealthy && !ownershipUncertain && version != deviceEventVersion) continue;
                 if (!detachingReader && monitorHealthy && !ownershipUncertain)
                 {
-                    BackupPanel.Browser.Visibility = Visibility.Collapsed;
+                    SetCardViewUnavailable();
                     SetCardProgress(CardProgress.None);
                     SetCardStatus($"Could not update card information: {ex.Message} " +
                         "Card information is unavailable. Detach when safe or use the Card Reader tab for recovery.");
@@ -258,7 +261,7 @@ public sealed partial class MainWindow
         if (ownedReader is not { } reader) return true;
         detachingReader = true;
         deviceEventVersion++;
-        BackupPanel.Browser.Visibility = Visibility.Collapsed;
+        SetCardViewUnavailable();
         SetCardProgress(CardProgress.Detaching);
         SetCardStatus(null);
         try
@@ -307,12 +310,12 @@ public sealed partial class MainWindow
             using var client = CreateCardClient();
             await SendCardRequestAsync(client, HttpMethod.Post, CardAddress("/api/card/clear"));
             await ReloadCardPageAsync();
-            BackupPanel.Browser.Visibility = Visibility.Visible;
+            SetCardViewAvailable();
             SetCardViewInteractive(true);
         }
         catch (Exception ex) when (IsCardError(ex))
         {
-            BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            SetCardViewUnavailable();
             SetCardStatus($"Attachment tracking ended, but cleanup failed: {ex.Message}");
         }
     }
@@ -341,10 +344,27 @@ public sealed partial class MainWindow
 
     private void SetCardViewInteractive(bool interactive)
     {
+        cardViewInteractive = interactive;
         if (!interactive && BackupPanel.Browser.FocusState != FocusState.Unfocused)
-            BackupPanel.Browser.Visibility = Visibility.Collapsed;
-        BackupPanel.Browser.IsHitTestVisible = interactive;
-        BackupPanel.Browser.IsTabStop = interactive;
+            SetCardViewUnavailable();
+        var pageInteractive = interactive || (IsRestoreMode && backupCancellation is null);
+        BackupPanel.Browser.IsHitTestVisible = pageInteractive;
+        BackupPanel.Browser.IsTabStop = pageInteractive;
+    }
+
+    private void SetCardViewUnavailable()
+    {
+        cardViewAvailable = false;
+        BackupPanel.Browser.Visibility = IsRestoreMode && connectedDistro is not null ? Visibility.Visible : Visibility.Collapsed;
+        _ = UpdateCardViewModeAsync();
+        UpdateBackupButton(busy || starting || backupCancellation is not null);
+    }
+
+    private void SetCardViewAvailable()
+    {
+        cardViewAvailable = true;
+        BackupPanel.Browser.Visibility = Visibility.Visible;
+        _ = UpdateCardViewModeAsync();
     }
 
     private async Task ApplyCardViewModeAsync()
@@ -352,11 +372,14 @@ public sealed partial class MainWindow
         var browser = BackupPanel.Browser.CoreWebView2;
         if (browser is null || browser.Source is null || browser.Source == "about:blank") return;
         bool restore;
+        bool available;
         do
         {
             restore = IsRestoreMode;
-            await browser.ExecuteScriptAsync($"document.documentElement.classList.toggle('restore-mode', {restore.ToString().ToLowerInvariant()});");
-        } while (restore != IsRestoreMode);
+            available = cardViewAvailable;
+            await browser.ExecuteScriptAsync($"document.documentElement.classList.toggle('restore-mode', {restore.ToString().ToLowerInvariant()});" +
+                $"document.documentElement.classList.toggle('card-unavailable', {(!available).ToString().ToLowerInvariant()});");
+        } while (restore != IsRestoreMode || available != cardViewAvailable);
     }
 
     private async Task UpdateCardViewModeAsync()
@@ -365,7 +388,9 @@ public sealed partial class MainWindow
         catch (Exception ex) when (IsCardError(ex))
         {
             BackupPanel.Browser.Visibility = Visibility.Collapsed;
+            cardViewAvailable = false;
             SetCardStatus($"Could not update the card display: {ex.Message}");
+            UpdateBackupButton(busy || starting || backupCancellation is not null);
         }
     }
 
@@ -390,32 +415,9 @@ public sealed partial class MainWindow
 
     private async Task ReloadCardPageAsync()
     {
-        var browser = BackupPanel.Browser.CoreWebView2 ?? throw new InvalidOperationException("The card information view is not ready.");
-        var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        ulong? navigationId = null;
-        void OnStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)
-        {
-            navigationId ??= args.NavigationId;
-        }
-        void OnCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs args)
-        {
-            if (args.NavigationId != navigationId) return;
-            if (args.IsSuccess) completed.TrySetResult(true);
-            else completed.TrySetException(new InvalidOperationException($"Card view navigation failed: {args.WebErrorStatus}"));
-        }
-        browser.NavigationStarting += OnStarting;
-        browser.NavigationCompleted += OnCompleted;
-        try
-        {
-            browser.Reload();
-            await completed.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            await ApplyCardViewModeAsync();
-        }
-        finally
-        {
-            browser.NavigationStarting -= OnStarting;
-            browser.NavigationCompleted -= OnCompleted;
-        }
+        using var client = CreateCardClient();
+        var html = await SendCardRequestAsync(client, HttpMethod.Get, CardAddress("/"));
+        await ReplacePageSectionAsync("card-contents", html);
     }
 
     private static bool IsCardError(Exception ex) => ex is IOException or InvalidOperationException or

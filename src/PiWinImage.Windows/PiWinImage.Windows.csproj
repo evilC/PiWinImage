@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Compile Include="..\PiWinImage.Linux\BackupRequest.cs" Link="BackupRequest.cs" />
+    <Compile Include="..\PiWinImage.Linux\RestoreRequest.cs" Link="RestoreRequest.cs" />
     <Content Include="Assets\AppIcon.ico" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="UsbDeviceSnapshot.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />

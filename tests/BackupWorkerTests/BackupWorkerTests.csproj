@@ -9,5 +9,10 @@
     <Compile Include="..\..\src\PiWinImage.Linux\BackupRequest.cs" Link="BackupRequest.cs" />
     <Compile Include="..\..\src\PiWinImage.Linux\BackupWorker.cs" Link="BackupWorker.cs" />
     <Compile Include="..\..\src\PiWinImage.Linux\CardInspection.cs" Link="CardInspection.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\BackupContents.cs" Link="BackupContents.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\RestoreLocationValidator.cs" Link="RestoreLocationValidator.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\RestorePlan.cs" Link="RestorePlan.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\RestoreRequest.cs" Link="RestoreRequest.cs" />
+    <Compile Include="..\..\src\PiWinImage.Linux\RestoreWorker.cs" Link="RestoreWorker.cs" />
   </ItemGroup>
 </Project>

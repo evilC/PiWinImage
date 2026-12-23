@@ -13,7 +13,12 @@ public sealed partial class MainWindow
     {
         BackupPanel.StartBackupButton.IsEnabled = !IsRestoreMode && !unavailable && !backupLocationBusy && !closing &&
             ownedReader is not null && monitorHealthy && !ownershipUncertain &&
-            cardProgress == CardProgress.None && BackupPanel.Browser.Visibility == Visibility.Visible &&
+            cardProgress == CardProgress.None && cardViewAvailable && BackupPanel.Browser.Visibility == Visibility.Visible &&
+            !string.IsNullOrWhiteSpace(BackupPanel.BackupDestinationText.Text);
+        BackupPanel.StartRestoreButton.IsEnabled = IsRestoreMode && !unavailable && !backupLocationBusy && !closing &&
+            ownedReader is not null && monitorHealthy && !ownershipUncertain &&
+            cardProgress == CardProgress.None && cardViewAvailable && BackupPanel.Browser.Visibility == Visibility.Visible &&
+            restorePreviewReady &&
             !string.IsNullOrWhiteSpace(BackupPanel.BackupDestinationText.Text);
     }
 
@@ -93,7 +98,7 @@ public sealed partial class MainWindow
             {
                 if (completed && ownedReader == reader && deviceEventVersion == version)
                 {
-                    BackupPanel.Browser.Visibility = Visibility.Visible;
+                    SetCardViewAvailable();
                     SetCardViewInteractive(true);
                 }
                 else

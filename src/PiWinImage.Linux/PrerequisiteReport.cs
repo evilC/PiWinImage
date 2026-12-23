@@ -3,7 +3,8 @@ namespace PiWinImage.Linux;
 public sealed class PrerequisiteReport
 {
     private static readonly string[] Tools =
-        ["partclone.ext4", "partclone.vfat", "zstd", "sfdisk", "lsblk", "blkid", "udevadm"];
+        ["partclone.ext4", "partclone.vfat", "zstd", "sfdisk", "lsblk", "blkid",
+         "blockdev", "partprobe", "udevadm", "sync"];
 
     public string OperatingSystem { get; } = ReadOperatingSystem();
 

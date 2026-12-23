@@ -3,7 +3,14 @@
 
 <PageTitle>PiWinImage</PageTitle>
 
-@if (Inspection.Snapshot is { } snapshot)
-{
-    <CardList Devices="snapshot.Devices" />
-}
+<section class="restore-only">
+    <h2>Backup contents</h2>
+    <div id="restore-contents"><p>Choose a backup folder.</p></div>
+    <h2>Destination card</h2>
+</section>
+<div id="card-contents">
+    @if (Inspection.Snapshot is { } snapshot)
+    {
+        <CardList Devices="snapshot.Devices" />
+    }
+</div>

@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
         BackupPanel.RemoveBackupLocationButton.Click += RemoveBackupLocation_Click;
         BackupPanel.ChooseBackupDestinationButton.Click += ChooseBackupDestination_Click;
         BackupPanel.StartBackupButton.Click += StartBackup_Click;
+        BackupPanel.StartRestoreButton.Click += StartRestore_Click;
         BackupPanel.CancelBackupButton.Click += CancelBackup_Click;
         ReaderPanel.IdentifyReaderButton.Click += IdentifyReader_Click;
         ReaderPanel.ReaderBindingButton.Click += ReaderBinding_Click;

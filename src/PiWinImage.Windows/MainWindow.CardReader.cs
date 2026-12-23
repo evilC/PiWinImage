@@ -198,7 +198,7 @@ public sealed partial class MainWindow
             deviceEventVersion++;
             if (!releaseOnly)
             {
-                BackupPanel.Browser.Visibility = Visibility.Collapsed;
+                SetCardViewUnavailable();
                 SetCardProgress(CardProgress.Detaching);
                 SetReaderOperationMessage("Detaching reader...");
             }

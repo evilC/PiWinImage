@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.Web.WebView2.Core;
 
 namespace PiWinImage.Windows;
 
@@ -10,22 +12,24 @@ public sealed partial class MainWindow
 {
     private readonly SemaphoreSlim restorePreviewLock = new(1, 1);
     private long restorePreviewVersion;
+    private bool restorePreviewReady;
+    private string restorePreviewMessage = "Choose a backup folder.";
 
     private void ClearRestoreContents()
     {
         restorePreviewVersion++;
-        BackupPanel.RestoreBrowser.Visibility = Visibility.Collapsed;
-        BackupPanel.RestoreContentsMessage.Text = "Choose a backup folder.";
-        BackupPanel.RestoreContentsMessage.Visibility = Visibility.Visible;
+        restorePreviewReady = false;
+        UpdateBackupButton(busy || starting || backupCancellation is not null);
+        ShowRestoreMessage("Choose a backup folder.");
     }
 
     private void RestoreServiceUnavailable(string message)
     {
         restorePreviewVersion++;
-        BackupPanel.RestoreBrowser.Visibility = Visibility.Collapsed;
-        BackupPanel.RestoreContentsMessage.Text = IsRestoreMode && !string.IsNullOrEmpty(BackupPanel.BackupDestinationText.Text)
-            ? message : "Choose a backup folder.";
-        BackupPanel.RestoreContentsMessage.Visibility = Visibility.Visible;
+        restorePreviewReady = false;
+        UpdateBackupButton(busy || starting || backupCancellation is not null);
+        ShowRestoreMessage(IsRestoreMode && !string.IsNullOrEmpty(BackupPanel.BackupDestinationText.Text)
+            ? message : "Choose a backup folder.");
     }
 
     private async Task UpdateRestorePreviewAsync()
@@ -33,15 +37,15 @@ public sealed partial class MainWindow
         var version = ++restorePreviewVersion;
         var path = BackupPanel.BackupDestinationText.Text;
         var distro = connectedDistro;
-        BackupPanel.RestoreBrowser.Visibility = Visibility.Collapsed;
-        BackupPanel.RestoreContentsMessage.Visibility = Visibility.Visible;
+        restorePreviewReady = false;
+        UpdateBackupButton(busy || starting || backupCancellation is not null);
         if (distro is null || token is null || port == 0)
         {
-            BackupPanel.RestoreContentsMessage.Text = "Connect to WSL to inspect the selected backup.";
+            ShowRestoreMessage("Connect to WSL to inspect the selected backup.");
             return;
         }
 
-        BackupPanel.RestoreContentsMessage.Text = "Inspecting backup contents...";
+        ShowRestoreMessage("Inspecting backup contents...");
         await restorePreviewLock.WaitAsync();
         try
         {
@@ -52,11 +56,13 @@ public sealed partial class MainWindow
             using var content = JsonContent.Create(new { path = linuxPath });
             await SendCardRequestAsync(client, HttpMethod.Put, CardAddress("/api/restore/preview"), content);
             if (version != restorePreviewVersion) return;
-            var browser = BackupPanel.RestoreBrowser.CoreWebView2
-                ?? throw new InvalidOperationException("The backup contents view is not ready.");
-            browser.Navigate($"http://127.0.0.1:{port}/connect?token={token}&view=restore");
-            BackupPanel.RestoreContentsMessage.Visibility = Visibility.Collapsed;
-            BackupPanel.RestoreBrowser.Visibility = Visibility.Visible;
+            var html = await SendCardRequestAsync(client, HttpMethod.Get, CardAddress("/restore"));
+            if (version != restorePreviewVersion) return;
+            await ReplacePageSectionAsync("restore-contents", html, version);
+            if (version != restorePreviewVersion) return;
+            restorePreviewReady = true;
+            BackupPanel.RestoreStatusText.Visibility = Visibility.Collapsed;
+            UpdateBackupButton(busy || starting || backupCancellation is not null);
         }
         catch (Exception ex) when (IsCardError(ex))
         {
@@ -66,6 +72,98 @@ public sealed partial class MainWindow
         finally
         {
             restorePreviewLock.Release();
+        }
+    }
+
+    private void ShowRestoreMessage(string message)
+    {
+        restorePreviewMessage = message;
+        BackupPanel.RestoreStatusText.Text = message;
+        BackupPanel.RestoreStatusText.Visibility = IsRestoreMode ? Visibility.Visible : Visibility.Collapsed;
+        _ = ApplyRestoreMessageAsync(restorePreviewVersion);
+    }
+
+    private async Task ApplyRestoreMessageAsync(long version)
+    {
+        var browser = BackupPanel.Browser.CoreWebView2;
+        if (browser is null || browser.Source is null || browser.Source == "about:blank" || connectedDistro is null) return;
+        var message = JsonSerializer.Serialize(restorePreviewMessage);
+        try
+        {
+            var result = await browser.ExecuteScriptAsync($$"""
+                (() => {
+                    if ((window.piWinImageRestoreVersion ?? -1) > {{version}}) return false;
+                    if (window.piWinImageRestoreVersion === {{version}} && window.piWinImageRestoreReady) return false;
+                    const target = document.getElementById('restore-contents');
+                    if (!target) return false;
+                    window.piWinImageRestoreVersion = {{version}};
+                    window.piWinImageRestoreReady = false;
+                    const paragraph = document.createElement('p');
+                    paragraph.textContent = {{message}};
+                    target.replaceChildren(paragraph);
+                    return true;
+                })()
+                """);
+            if (result == "true" && version == restorePreviewVersion)
+                BackupPanel.RestoreStatusText.Visibility = Visibility.Collapsed;
+            else if (version == restorePreviewVersion)
+                BackupPanel.RestoreStatusText.Text = "Could not update the backup display.";
+        }
+        catch (Exception ex) when (IsCardError(ex))
+        {
+            if (version == restorePreviewVersion)
+                BackupPanel.RestoreStatusText.Text = $"Could not update the backup display: {ex.Message}";
+        }
+    }
+
+    private async Task ReplacePageSectionAsync(string id, string html, long? version = null)
+    {
+        var browser = BackupPanel.Browser.CoreWebView2
+            ?? throw new InvalidOperationException("The card and backup view is not ready.");
+        var idJson = JsonSerializer.Serialize(id);
+        var htmlJson = JsonSerializer.Serialize(html);
+        var versionJson = version?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null";
+        var result = await browser.ExecuteScriptAsync($$"""
+            (() => {
+                const version = {{versionJson}};
+                if (version !== null && (window.piWinImageRestoreVersion ?? -1) > version) return false;
+                const source = new DOMParser().parseFromString({{htmlJson}}, 'text/html').getElementById({{idJson}});
+                const target = document.getElementById({{idJson}});
+                if (!source || !target) return false;
+                if (version !== null) {
+                    window.piWinImageRestoreVersion = version;
+                    window.piWinImageRestoreReady = true;
+                }
+                target.replaceChildren(...source.childNodes);
+                return true;
+            })()
+            """);
+        if (result != "true")
+            throw new InvalidOperationException($"Could not update the {id} display.");
+    }
+
+    private static async Task NavigateCardPageAsync(CoreWebView2 browser, string address)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ulong? navigationId = null;
+        void OnStarting(object? sender, CoreWebView2NavigationStartingEventArgs args) => navigationId ??= args.NavigationId;
+        void OnCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+        {
+            if (args.NavigationId != navigationId) return;
+            if (args.IsSuccess) completed.TrySetResult();
+            else completed.TrySetException(new InvalidOperationException($"Backup contents view failed: {args.WebErrorStatus}"));
+        }
+        browser.NavigationStarting += OnStarting;
+        browser.NavigationCompleted += OnCompleted;
+        try
+        {
+            browser.Navigate(address);
+            await completed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        finally
+        {
+            browser.NavigationStarting -= OnStarting;
+            browser.NavigationCompleted -= OnCompleted;
         }
     }
 

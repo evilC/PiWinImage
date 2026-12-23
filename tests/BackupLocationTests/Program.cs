@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Security.Cryptography;
 using PiWinImage.Windows;
 using PiWinImage.Linux;
 
@@ -84,6 +85,48 @@ try
         contents[1].Label != "rootfs" || contents[1].Size != 40960000L * 512 ||
         contents[2].Number != 3 || contents[2].Image is not null)
         throw new Exception("The saved layout and available images must be combined correctly.");
+    var tablePath = Path.Combine(testFolder, "partitions.sfdisk");
+    File.WriteAllText(tablePath, "label: dos\n" + File.ReadAllText(tablePath));
+    var manifestPath = Path.Combine(testFolder, "manifest.txt");
+    File.WriteAllText(manifestPath, "# size_bytes : 100000000000\n" + File.ReadAllText(manifestPath));
+    var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(testFolder, "p1-bootfs-vfat.img.zst"))));
+    File.WriteAllText(Path.Combine(testFolder, "SHA256SUMS"), $"{hash}  ./p1-bootfs-vfat.img.zst\n{hash}  ./p2-rootfs-ext4.img.zst\n");
+    var plan = RestorePlan.Load(testFolder, [1, 2]);
+    if (plan.SourceSize != 100000000000 || plan.Images.Count != 2 || plan.Images[1].Start != 532480)
+        throw new Exception("Restore must use the recorded disk size and partition geometry.");
+    var partial = RestorePlan.Load(testFolder, [1]);
+    if (partial.Images.Count != 1 || partial.Images[0].Number != 1)
+        throw new Exception("Only selected backup images should be restored.");
+    await plan.VerifyAsync(testFolder, CancellationToken.None);
+    File.WriteAllText(Path.Combine(testFolder, "p1-bootfs-vfat.img.zst"), "modified");
+    try
+    {
+        await plan.VerifyAsync(testFolder, CancellationToken.None);
+        throw new Exception("Restore must reject images with mismatched checksums.");
+    }
+    catch (InvalidDataException) { }
+    File.WriteAllText(Path.Combine(testFolder, "p1-bootfs-vfat.img.zst"), "image");
+    try
+    {
+        RestorePlan.Load(testFolder, [1, 1]);
+        throw new Exception("Duplicate image selections must be rejected.");
+    }
+    catch (InvalidDataException) { }
+    var validManifest = File.ReadAllText(manifestPath);
+    File.WriteAllText(manifestPath, validManifest.Replace("partclone.vfat", "/bin/sh"));
+    try
+    {
+        RestorePlan.Load(testFolder, [1]);
+        throw new Exception("Unknown restore tools must be rejected.");
+    }
+    catch (InvalidDataException) { }
+    File.WriteAllText(manifestPath, validManifest);
+    try
+    {
+        RestorePlan.Load(testFolder, [3]);
+        throw new Exception("A partition without an image cannot be restored.");
+    }
+    catch (InvalidDataException) { }
     File.AppendAllText(Path.Combine(testFolder, "manifest.txt"), "\np3|unknown||SKIPPED|\n");
     if (BackupContents.Load(testFolder)[2].Image is not null)
         throw new Exception("Skipped partitions must not be selectable.");

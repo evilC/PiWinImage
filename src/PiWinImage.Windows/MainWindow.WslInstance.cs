@@ -179,7 +179,6 @@ public sealed partial class MainWindow
             _ = service.StandardOutput.ReadToEndAsync();
             await WaitForForwardingAsync(timeout.Token);
             await BackupPanel.Browser.EnsureCoreWebView2Async();
-            await BackupPanel.RestoreBrowser.EnsureCoreWebView2Async();
             await WslPanel.Browser.EnsureCoreWebView2Async();
             if (!browserInitialized)
             {
@@ -189,12 +188,17 @@ public sealed partial class MainWindow
                     if (args.IsSuccess) _ = UpdateCardViewModeAsync();
                 };
                 ConfigureBrowser(WslPanel.Browser, message => WslPanel.StatusText.Text = message);
-                ConfigureBrowser(BackupPanel.RestoreBrowser, message => RestoreServiceUnavailable(message));
                 browserInitialized = true;
             }
-            BackupPanel.Browser.CoreWebView2.Navigate($"http://127.0.0.1:{port}/connect?token={token}");
+            await NavigateCardPageAsync(BackupPanel.Browser.CoreWebView2, $"http://127.0.0.1:{port}/connect?token={token}");
             WslPanel.Browser.CoreWebView2.Navigate($"http://127.0.0.1:{port}/connect?token={token}&view=prerequisites");
             connectedDistro = distro;
+            if (IsRestoreMode)
+            {
+                BackupPanel.Browser.Visibility = Visibility.Visible;
+                await ApplyCardViewModeAsync();
+                await ApplyRestoreMessageAsync(restorePreviewVersion);
+            }
             if (IsRestoreMode && !string.IsNullOrEmpty(BackupPanel.BackupDestinationText.Text))
                 await UpdateRestorePreviewAsync();
             WslPanel.ConnectButton.Content = "Disconnect";
@@ -204,7 +208,7 @@ public sealed partial class MainWindow
                 settings.ReaderInstanceId is string instanceId && settings.ReaderVidPid is string vidPid)
                 await AdoptAttachedReaderAsync(distro, instanceId, vidPid);
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException or UnauthorizedAccessException or HttpRequestException or COMException)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException or UnauthorizedAccessException or HttpRequestException or COMException or TimeoutException)
         {
             var stoppedCleanly = await StopServiceAsync();
             var cleanupMessage = stoppedCleanly ? string.Empty : $" {WslPanel.StatusText.Text}";

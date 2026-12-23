@@ -79,6 +79,82 @@ try
     if (restoredContent != expectedContent)
         throw new Exception($"Restored file contents differ: {JsonSerializer.Serialize(restoredContent)} instead of {JsonSerializer.Serialize(expectedContent)}.");
 
+    File.Delete(Path.Combine(destination, "INCOMPLETE.txt"));
+    var target = Path.Combine(root, "target");
+    var targetPartition = target + "1";
+    await using (var file = File.Create(target)) file.SetLength(64L * 1024 * 1024);
+    await using (var file = File.Create(targetPartition)) file.SetLength(48L * 1024 * 1024);
+    var targetData = JsonSerializer.Serialize(new
+    {
+        blockdevices = new[] { new {
+            name = "sda", path = target, size = 64L * 1024 * 1024, type = "disk", pttype = "dos",
+            mountpoints = new string?[] { null },
+            children = new[] { new { name = "sda1", path = targetPartition, size = 48L * 1024 * 1024,
+                type = "part", start = 2048, fstype = "ext4", label = "rootfs", uuid = "target-uuid", mountpoints = new string?[] { null } } }
+        } }
+    });
+    await File.WriteAllTextAsync(lsblk, $"#!/bin/sh\ncase \"$*\" in *--json*) printf '%s\\n' '{targetData}' ;; *) echo 'test disk' ;; esac\n");
+    foreach (var (name, body) in new[] { ("blockdev", "echo 512"), ("partprobe", "exit 0"), ("udevadm", "exit 0") })
+    {
+        var executable = Path.Combine(bin, name);
+        await File.WriteAllTextAsync(executable, "#!/bin/sh\n" + body + "\n");
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+    var cloneWrapper = Path.Combine(bin, "partclone.ext4");
+    var realClone = (await Run("which", ["partclone.ext4"])).Trim();
+    await File.WriteAllTextAsync(cloneWrapper, $"#!/bin/sh\nexec '{realClone}' -r -L /dev/null -s - -O \"$7\"\n");
+    File.SetUnixFileMode(cloneWrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    var restoreRequest = new RestoreRequest("21C4:B060", [], reader, "1:2", target, 64L * 1024 * 1024,
+        "dos", [new(targetPartition, 48L * 1024 * 1024, 2048, "ext4", "target-uuid")], [1]);
+    var before = await File.ReadAllBytesAsync(target);
+    var permissionRequested = false;
+    var imagePath = Path.Combine(destination, "p1-rootfs-ext4.img.zst");
+    var goodImage = await File.ReadAllBytesAsync(imagePath);
+    await File.WriteAllTextAsync(imagePath, "corrupt");
+    try
+    {
+        await new RestoreWorker(restoreRequest, destination, Inspection()).RunAsync(_ =>
+        {
+            permissionRequested = true;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+        throw new Exception("A corrupt backup must not be restored.");
+    }
+    catch (InvalidDataException ex) when (ex.Message.Contains("Checksum mismatch", StringComparison.Ordinal)) { }
+    if (permissionRequested || !File.ReadAllBytes(target).SequenceEqual(before))
+        throw new Exception("A corrupt backup must fail before any target writes.");
+    await File.WriteAllBytesAsync(imagePath, goodImage);
+    try
+    {
+        await new RestoreWorker(restoreRequest with { DiskSize = 1024 }, destination, Inspection())
+            .RunAsync(_ => throw new Exception("An undersized target must not be written."), CancellationToken.None);
+        throw new Exception("An undersized target must be rejected.");
+    }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("smaller", StringComparison.Ordinal)) { }
+    try
+    {
+        await new RestoreWorker(restoreRequest, destination, Inspection()).RunAsync(
+            _ => Task.FromCanceled(new CancellationToken(canceled: true)), CancellationToken.None);
+        throw new Exception("Restore must stop if write permission is cancelled.");
+    }
+    catch (OperationCanceledException) { }
+    if (!File.ReadAllBytes(target).SequenceEqual(before))
+        throw new Exception("Cancelling write permission must leave the target untouched.");
+    await new RestoreWorker(restoreRequest, destination, Inspection()).RunAsync(_ =>
+    {
+        permissionRequested = true;
+        if (!File.ReadAllBytes(target).SequenceEqual(before))
+            throw new Exception("The target was modified before permission was requested.");
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+    if (!permissionRequested || !File.Exists(targetPartition))
+        throw new Exception("Restore must request write permission and produce the partition.");
+    var restoredByWorker = await Run("debugfs", ["-R", "cat /test.txt", targetPartition]);
+    if (restoredByWorker != expectedContent)
+        throw new Exception("Restore worker did not restore the expected file contents.");
+    File.Delete(cloneWrapper);
+    await File.WriteAllTextAsync(lsblk, $"#!/bin/sh\ncase \"$*\" in *--json*) printf '%s\\n' '{data}' ;; *) echo 'test disk' ;; esac\n");
+
     try
     {
         await new BackupWorker(request, destination, Inspection()).RunAsync(CancellationToken.None);
@@ -102,6 +178,7 @@ try
 
     var fakeZstd = Path.Combine(bin, "zstd");
     await File.WriteAllTextAsync(fakeZstd, "#!/bin/sh\nexit 1\n");
+    if (!OperatingSystem.IsLinux()) throw new InvalidOperationException("Run these tests on Linux.");
     File.SetUnixFileMode(fakeZstd, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     var failedDestination = Path.Combine(output, "failed");
     try

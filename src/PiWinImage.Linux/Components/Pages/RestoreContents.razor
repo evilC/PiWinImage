@@ -5,9 +5,8 @@
 else
 {
     <p>
-        @(Partitions.Any(partition => partition.Image is null)
-            ? "Partitions without an image cannot be restored; existing data is not guaranteed to be preserved. Backup contents have not yet been verified."
-            : "Select the images to restore. Backup contents have not yet been verified.")
+        Select images to restore. The entire destination partition table will be replaced; all existing data must be considered lost.
+        Partitions without an image cannot be restored. Backup contents have not yet been verified.
     </p>
     <table class="card-table">
         <thead><tr><th>Include</th><th>Partition</th><th>Label</th><th>Filesystem</th><th>Size</th></tr></thead>
@@ -18,7 +17,7 @@ else
                     <td><input type="checkbox" name="restore-partition" value="@partition.Number"
                                checked="@(partition.Image is not null)" disabled="@(partition.Image is null)"
                                aria-label="Include partition @partition.Number in restore" /></td>
-                    <td>p@partition.Number</td>
+                    <td>p@(partition.Number)</td>
                     <td>@(string.IsNullOrEmpty(partition.Label) ? "-" : partition.Label)</td>
                     <td>@(string.IsNullOrEmpty(partition.FileSystem) ? "-" : partition.FileSystem)</td>
                     <td>@($"{partition.Size / 1073741824.0:0.##} GiB")</td>
