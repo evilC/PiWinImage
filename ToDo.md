@@ -15,3 +15,6 @@
   Only use is to be able to verify whether the compressed partition image is unchanged.  
   Not currently verified.  
   Take some time to complete.
+* Implement shrink option.  
+  As it stands, restoring an image from a 64GB card to a 32GB card would fail, even if used space was <32GB.  
+  This is because whilst backups are sparse, the restore places data at the block they were at.
